@@ -4,7 +4,7 @@ Stops employees from leaking customer data, passwords, API keys and company code
 
 A browser extension checks every paste, file upload and message on AI chat sites. Depending on company policy it swaps sensitive values for placeholders like `[CUSTOMER_1]`, warns, or blocks. The AI still gives a useful answer, and the real values are put back into that answer on the employee's own screen. A company dashboard shows which AI tools staff use and how many risky moments were caught, and holds the policy editor.
 
-> Status: first working version (milestones 1 to 3 below). Runs locally; not yet deployed or published to the Chrome Web Store.
+> Status: first working version. Tested by hand on ChatGPT, Claude and Gemini in Microsoft Edge (December 2026) with the checklist in [extension/TESTING.md](extension/TESTING.md): all checks pass. Runs locally; not yet deployed or published to the Chrome Web Store.
 
 ## Why
 
@@ -79,7 +79,7 @@ Needs Node 22.
 
 ```bash
 npm install
-npm test                      # 94 tests: detector, extension background, dashboard on an in memory Postgres
+npm test                      # 103 tests: detector, extension background, dashboard on an in memory Postgres
 npm run build:extension -- --dev
 ```
 
@@ -110,6 +110,7 @@ dashboard/           Next.js 16 dashboard: API for the extension, admin pages, P
 * [x] Detection engine with validators and tests
 * [x] Extension: paste, upload, send checks; replace, warn, block; answer restore
 * [x] Dashboard: setup, sign in, overview, reports, CSV, policy editor, enrollment
+* [x] Manual test on ChatGPT, Claude and Gemini (checklist in `extension/TESTING.md`)
 * [ ] Names and addresses with a small open source model running in the browser
 * [ ] Read PDF and Word uploads before they leave
 * [ ] Hosted database (Neon) and deployment; durable rate limits across server instances

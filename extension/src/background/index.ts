@@ -1,5 +1,5 @@
 // The background service worker: wires the chrome.* APIs to the logic in core.ts.
-import type { Config, Request } from "../shared/protocol";
+import { isAllowedRequest, type Config, type Request } from "../shared/protocol";
 import { createBackground, type KV } from "./core";
 
 declare const __DEV__: boolean;
@@ -44,13 +44,16 @@ chrome.alarms.onAlarm.addListener((alarm) => {
   if (alarm.name === "flush-events") void bg.flush();
 });
 
-// Requests a web page's content script may make. Connecting, disconnecting and
-// reading status are for the extension's own popup and options pages only.
-const FROM_TABS = new Set<Request["type"]>(["redact", "event", "visit", "getPolicy"]);
+const EXTENSION_BASE = chrome.runtime.getURL("");
 
 chrome.runtime.onMessage.addListener((req: Request, sender, sendResponse) => {
   if (sender.id !== chrome.runtime.id) return false;
-  if (sender.tab && !FROM_TABS.has(req?.type)) return false;
+  // Content scripts on AI sites may only redact, report and read the policy;
+  // connecting, disconnecting and status are for the extension's own pages.
+  if (!isAllowedRequest(req?.type, sender.url, EXTENSION_BASE)) {
+    sendResponse({ error: "Not allowed from this page." });
+    return false;
+  }
   bg.handle(req).then(sendResponse, (err: unknown) => sendResponse({ error: String((err as Error)?.message ?? err) }));
   return true; // keep the channel open for the async answer
 });

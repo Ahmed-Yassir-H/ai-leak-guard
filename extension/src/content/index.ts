@@ -1,6 +1,7 @@
 // Runs in every tab of a supported AI site, from the moment the page starts.
 import { PlaceholderVault, defaultPolicy, isProtectedSite, normalizePolicy, type Policy } from "@aileakguard/detector";
-import { STORAGE, type Request, type ResponseMap } from "../shared/protocol";
+import { ask } from "../shared/ask";
+import { STORAGE } from "../shared/protocol";
 import { installGuard } from "./guard";
 import { startRestorer } from "./restore";
 
@@ -17,11 +18,7 @@ let vault: PlaceholderVault | null = null;
 let restorer: ReturnType<typeof startRestorer> | null = null;
 let started = false;
 
-async function send<R extends Request>(req: R): Promise<ResponseMap[R["type"]]> {
-  const res = await chrome.runtime.sendMessage(req);
-  if (res && typeof res === "object" && "error" in res) throw new Error(String(res.error));
-  return res as ResponseMap[R["type"]];
-}
+const send = ask;
 
 const active = () => isProtectedSite(host, policy.sites);
 

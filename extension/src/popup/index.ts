@@ -1,8 +1,7 @@
 import { DETECTORS, isProtectedSite, siteName, type DetectorId, type Outcome } from "@aileakguard/detector";
-import type { Request, ResponseMap } from "../shared/protocol";
+import { ask, messageOf } from "../shared/ask";
 
 const $ = (id: string) => document.getElementById(id)!;
-const send = <R extends Request>(req: R) => chrome.runtime.sendMessage(req) as Promise<ResponseMap[R["type"]]>;
 
 const OUTCOME: Record<Outcome, string> = {
   auto_redacted: "replaced",
@@ -27,8 +26,8 @@ function ago(iso: string) {
 
 async function main() {
   const [status, policy, [tab]] = await Promise.all([
-    send({ type: "status" }),
-    send({ type: "getPolicy" }),
+    ask({ type: "status" }),
+    ask({ type: "getPolicy" }),
     chrome.tabs.query({ active: true, currentWindow: true }),
   ]);
 
@@ -83,4 +82,7 @@ async function main() {
 }
 
 $("settings").addEventListener("click", () => void chrome.runtime.openOptionsPage());
-void main();
+main().catch((err) => {
+  $("org").textContent = messageOf(err);
+  $("tab-status").textContent = "Status unavailable";
+});

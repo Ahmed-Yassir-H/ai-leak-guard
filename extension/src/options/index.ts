@@ -1,8 +1,8 @@
 import { PlaceholderVault, evaluate, redact, type Policy } from "@aileakguard/detector";
-import type { Config, Request, ResponseMap } from "../shared/protocol";
+import { ask, messageOf } from "../shared/ask";
+import type { Config } from "../shared/protocol";
 
 const $ = <T extends HTMLElement = HTMLElement>(id: string) => document.getElementById(id) as T;
-const send = <R extends Request>(req: R) => chrome.runtime.sendMessage(req) as Promise<ResponseMap[R["type"]]>;
 
 let policy: Policy;
 
@@ -13,11 +13,27 @@ function setMsg(text: string, ok: boolean) {
 }
 
 async function refreshState() {
+  // The test area only needs the policy, so it keeps working even if the status check fails.
+  try {
+    policy = await ask({ type: "getPolicy" });
+  } catch {
+    // keep whatever policy we had
+  }
+  renderTest();
+  try {
+    await loadState();
+  } catch (err) {
+    $("sync-btn").hidden = true;
+    $("disconnect-btn").hidden = true;
+    $("connect-state").textContent = `Couldn't read the extension's settings: ${messageOf(err)}`;
+  }
+}
+
+async function loadState() {
   const [status, managed] = await Promise.all([
-    send({ type: "status" }),
-    chrome.storage.managed.get(null).catch(() => ({}) as Partial<Config>) as Promise<Partial<Config>>,
+    ask({ type: "status" }),
+    chrome.storage.managed.get(null).then((m) => (m ?? {}) as Partial<Config>, () => ({}) as Partial<Config>),
   ]);
-  policy = await send({ type: "getPolicy" });
   const isManaged = Boolean(managed.dashboardUrl);
   for (const id of ["url", "key", "team", "connect-btn", "disconnect-btn"]) ($(id) as HTMLInputElement).disabled = isManaged;
   $<HTMLInputElement>("url").value = status.dashboardUrl;
@@ -32,34 +48,47 @@ async function refreshState() {
   renderTest();
 }
 
-$("connect").addEventListener("submit", async (e) => {
-  e.preventDefault();
-  const button = $<HTMLButtonElement>("connect-btn");
+/** Runs a button's work; any failure is shown next to the buttons instead of escaping as an uncaught error. */
+async function act(button: HTMLButtonElement, work: () => Promise<void>) {
   button.disabled = true;
-  setMsg("Connecting…", true);
-  const config: Config = {
-    dashboardUrl: $<HTMLInputElement>("url").value,
-    enrollmentKey: $<HTMLInputElement>("key").value,
-    team: $<HTMLInputElement>("team").value,
-  };
-  const res = await send({ type: "connect", config });
-  button.disabled = false;
-  setMsg(res.ok ? `Connected to ${res.orgName || "your dashboard"}. Policy version ${res.policyVersion}.` : res.error ?? "Couldn't connect.", res.ok);
-  if (res.ok) $<HTMLInputElement>("key").value = "";
-  await refreshState();
+  try {
+    await work();
+  } catch (err) {
+    setMsg(messageOf(err), false);
+  } finally {
+    button.disabled = false;
+    await refreshState();
+  }
+}
+
+$("connect").addEventListener("submit", (e) => {
+  e.preventDefault();
+  void act($<HTMLButtonElement>("connect-btn"), async () => {
+    setMsg("Connecting…", true);
+    const config: Config = {
+      dashboardUrl: $<HTMLInputElement>("url").value,
+      enrollmentKey: $<HTMLInputElement>("key").value,
+      team: $<HTMLInputElement>("team").value,
+    };
+    const res = await ask({ type: "connect", config });
+    setMsg(res.ok ? `Connected to ${res.orgName || "your dashboard"}. Policy version ${res.policyVersion}.` : (res.error ?? "Couldn't connect."), res.ok);
+    if (res.ok) $<HTMLInputElement>("key").value = "";
+  });
 });
 
-$("sync-btn").addEventListener("click", async () => {
-  const res = await send({ type: "sync" });
-  setMsg(res.ok ? "Policy updated." : res.error ?? "Couldn't update.", res.ok);
-  await refreshState();
-});
+$("sync-btn").addEventListener("click", () =>
+  void act($<HTMLButtonElement>("sync-btn"), async () => {
+    const res = await ask({ type: "sync" });
+    setMsg(res.ok ? "Policy updated." : (res.error ?? "Couldn't update."), res.ok);
+  }),
+);
 
-$("disconnect-btn").addEventListener("click", async () => {
-  await send({ type: "disconnect" });
-  setMsg("Disconnected. Back to the built in policy.", true);
-  await refreshState();
-});
+$("disconnect-btn").addEventListener("click", () =>
+  void act($<HTMLButtonElement>("disconnect-btn"), async () => {
+    await ask({ type: "disconnect" });
+    setMsg("Disconnected. Back to the built in policy.", true);
+  }),
+);
 
 // ---- test area ----
 

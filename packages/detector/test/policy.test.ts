@@ -92,6 +92,11 @@ describe("redact and restore", () => {
     const vault = new PlaceholderVault();
     expect(redact("DB_PASSWORD=Sup3rS3cret!", scan("DB_PASSWORD=Sup3rS3cret!"), vault).text).toBe("DB_PASSWORD=[PASSWORD_1]");
   });
+  it("keeps markdown formatting around a redacted password", () => {
+    const vault = new PlaceholderVault();
+    const text = "type `my password is Winter2024!` and press Enter";
+    expect(redact(text, scan(text), vault).text).toBe("type `my password is [PASSWORD_1]` and press Enter");
+  });
   it("leaves source code in place (it can't be replaced by a placeholder)", () => {
     const vault = new PlaceholderVault();
     expect(redact(JS_SNIPPET, scan(JS_SNIPPET), vault).text).toBe(JS_SNIPPET);

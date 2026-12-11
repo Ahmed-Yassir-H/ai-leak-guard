@@ -324,7 +324,16 @@ export function installGuard(ctx: GuardContext) {
     if (ev.decision === "allow") return;
     stop(e);
     void resolveText(ev, text, "submit", (t) => {
-      if (t !== text) replaceAll(editor, t, ours);
+      if (t === text) return;
+      replaceAll(editor, t, ours);
+      // Editors can handle inserted text their own way. If the box doesn't now hold
+      // exactly the safe text, say so before the employee sends anything.
+      const want = t.replace(/\s+/g, " ").trim();
+      requestAnimationFrame(() => {
+        if (getText(editor).replace(/\s+/g, " ").trim() !== want) {
+          notify("AI Leak Guard couldn't update your message as expected. Check the text in the box before sending.", { seconds: 15 });
+        }
+      });
     });
   }
 

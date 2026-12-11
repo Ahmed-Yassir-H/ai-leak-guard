@@ -79,6 +79,12 @@ describe("passwords and secrets in assignments", () => {
     ["password: Winter2024", "Winter2024"],
     ["my password is Summer2024!", "Summer2024!"],
     ["كلمة المرور هي Qwerty@123", "Qwerty@123"],
+    // Formatting around a password in prose is not part of it (found in live testing on ChatGPT).
+    ["type `my password is Winter2024!` and press Enter", "Winter2024!"],
+    ["(my password is Hunter2024).", "Hunter2024"],
+    ["my password is **Summer2024!**", "Summer2024!"],
+    ['my password is "Autumn2024!"', "Autumn2024!"],
+    ["my password is pa(ss)word99", "pa(ss)word99"],
     [`SECRET_KEY = "${fake(40, 19)}"`, fake(40, 19)],
   ])("finds the value in %s", (text, value) => {
     const fs = found(text);

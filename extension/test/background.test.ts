@@ -1,6 +1,25 @@
 import { describe, expect, it } from "vitest";
 import { scan, type TelemetryEvent } from "@aileakguard/detector";
 import { createBackground, type KV } from "../src/background/core";
+import { isAllowedRequest } from "../src/shared/protocol";
+
+describe("who may send which request", () => {
+  const base = "chrome-extension://abcdefghijklmnop/";
+  it("lets the settings page do everything, even when it is open in a normal tab", () => {
+    for (const type of ["status", "connect", "disconnect", "sync", "getPolicy"]) {
+      expect(isAllowedRequest(type, `${base}options.html`, base)).toBe(true);
+    }
+  });
+  it("limits content scripts on AI sites to redact, report and read the policy", () => {
+    const page = "https://chatgpt.com/c/123";
+    expect(["redact", "event", "visit", "getPolicy"].every((t) => isAllowedRequest(t, page, base))).toBe(true);
+    expect(["status", "connect", "disconnect", "sync"].some((t) => isAllowedRequest(t, page, base))).toBe(false);
+  });
+  it("is not fooled by a lookalike address or a missing type", () => {
+    expect(isAllowedRequest("connect", "https://evil.test/?chrome-extension://abcdefghijklmnop/", base)).toBe(false);
+    expect(isAllowedRequest(undefined, `${base}popup.html`, base)).toBe(false);
+  });
+});
 
 function memory(): KV & { data: Map<string, unknown> } {
   const data = new Map<string, unknown>();

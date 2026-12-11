@@ -131,7 +131,26 @@ const ASSIGNMENT = new RegExp(
 );
 
 // "my password is Summer2024!" and the Arabic "كلمة المرور هي ..."
-const SENTENCE = /(?:\b(?:password|passcode|passwd|pwd)\s+(?:is|was)|(?:كلمة\s+(?:المرور|السر)|الرقم\s+السري)\s*(?:هي|:)?)\s*:?\s+["']?([^\s"']{4,100})/giud;
+// Formatting around the value (quotes, backticks, **bold**) is skipped, not counted as part of the password.
+const SENTENCE = /(?:\b(?:password|passcode|passwd|pwd)\s+(?:is|was)|(?:كلمة\s+(?:المرور|السر)|الرقم\s+السري)\s*(?:هي|:)?)\s*:?\s+["'\x60*_]{0,2}([^\s"'\x60]{4,100})/giud;
+
+const CLOSERS: Record<string, string> = { ")": "(", "]": "[", "}": "{" };
+
+/**
+ * Drops sentence punctuation and formatting that follows a value written in
+ * prose: "(my password is abc123)." gives abc123. A closing bracket is kept
+ * when the value itself opened it, as in "pa(ss)".
+ */
+export function trimTrailing(value: string): string {
+  let out = value.replace(/[.,;:*_>]+$/, "");
+  while (/[)\]}]$/.test(out)) {
+    const close = out.slice(-1);
+    const open = CLOSERS[close]!;
+    if (out.split(open).length > out.split(close).length - 1) break;
+    out = out.slice(0, -1).replace(/[.,;:*_>]+$/, "");
+  }
+  return out;
+}
 
 const NOT_A_PASSWORD_WORD = new Set([
   "incorrect", "invalid", "wrong", "too", "required", "missing", "empty", "expired", "correct", "valid",
@@ -185,7 +204,7 @@ export function detectPasswords(text: string): Finding[] {
   for (const m of text.matchAll(SENTENCE)) {
     const span = groupSpan(m, 1);
     if (!span) continue;
-    const value = m[1]!.replace(/[.,]+$/, "");
+    const value = trimTrailing(m[1]!);
     if (NOT_A_PASSWORD_WORD.has(value.toLowerCase()) || isPlaceholderValue(value)) continue;
     if (NOT_A_SECRET.has(value.toLowerCase())) continue;
     out.push(finding("password", span[0], span[0] + value.length, text, 0.8, "Password"));

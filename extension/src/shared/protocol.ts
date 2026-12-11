@@ -75,6 +75,22 @@ export interface ResponseMap {
   getPolicy: Policy;
 }
 
+/** Requests a web page's content script may make. */
+export const CONTENT_SCRIPT_REQUESTS: ReadonlySet<string> = new Set<Request["type"]>(["redact", "event", "visit", "getPolicy"]);
+
+/**
+ * Who may ask what. The extension's own pages (popup, settings) may make any
+ * request, and they can run inside a normal tab (Edge and Chrome open the
+ * settings page in one), so "comes from a tab" can't mean "comes from a web
+ * page". The sender's URL can: the browser sets it, and a web page can't fake
+ * an extension address.
+ */
+export function isAllowedRequest(type: unknown, senderUrl: string | undefined, extensionBase: string): boolean {
+  if (typeof type !== "string") return false;
+  const fromExtensionPage = !!senderUrl && senderUrl.startsWith(extensionBase);
+  return fromExtensionPage || CONTENT_SCRIPT_REQUESTS.has(type);
+}
+
 export const STORAGE = {
   config: "config",
   policy: "policy",
