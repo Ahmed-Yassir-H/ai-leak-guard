@@ -1,0 +1,86 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <title>AI Leak Guard settings</title>
+    <link rel="stylesheet" href="pages.css" />
+    <style>
+      main { max-width: 760px; margin: 0 auto; padding: 28px 18px 60px; }
+      .grid { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
+      @media (max-width: 640px) { .grid { grid-template-columns: 1fr; } }
+    </style>
+  </head>
+  <body>
+    <main class="stack">
+      <header class="brand">
+        <img src="icons/icon-48.png" alt="" />
+        <div>
+          <h1>AI Leak Guard</h1>
+          <p class="muted small">Keeps passwords, keys, customer data and company code out of AI chatbots.</p>
+        </div>
+      </header>
+
+      <section class="card stack" aria-labelledby="connect-title">
+        <div>
+          <h2 id="connect-title">Company connection</h2>
+          <p class="muted small" id="connect-state">Loading…</p>
+        </div>
+        <form id="connect" class="stack">
+          <div>
+            <label for="url">Dashboard address</label>
+            <input id="url" name="url" type="url" placeholder="https://leakguard.yourcompany.com" autocomplete="off" required />
+          </div>
+          <div class="grid">
+            <div>
+              <label for="key">Enrollment key</label>
+              <input id="key" name="key" type="password" autocomplete="off" required />
+            </div>
+            <div>
+              <label for="team">Team <span class="muted small">(optional)</span></label>
+              <input id="team" name="team" type="text" placeholder="Sales" autocomplete="off" />
+            </div>
+          </div>
+          <div class="row">
+            <button class="primary" type="submit" id="connect-btn">Connect</button>
+            <button type="button" id="sync-btn">Update policy now</button>
+            <button type="button" id="disconnect-btn">Disconnect</button>
+            <span class="msg" id="connect-msg" role="status"></span>
+          </div>
+        </form>
+      </section>
+
+      <section class="card stack" aria-labelledby="try-title">
+        <div>
+          <h2 id="try-title">Test area</h2>
+          <p class="muted small">Paste anything to see what would be caught under your current policy. This runs on your computer only.</p>
+        </div>
+        <textarea id="sample" rows="7" spellcheck="false"></textarea>
+        <div class="row">
+          <button type="button" id="example-btn">Load an example</button>
+          <span class="muted small" id="decision"></span>
+        </div>
+        <div class="grid">
+          <div>
+            <p class="small"><b>What was found</b></p>
+            <pre class="out" id="marked"></pre>
+          </div>
+          <div>
+            <p class="small"><b>What the AI would receive</b></p>
+            <pre class="out" id="redacted"></pre>
+          </div>
+        </div>
+      </section>
+
+      <section class="card stack" aria-labelledby="privacy-title">
+        <h2 id="privacy-title">What this extension sees and sends</h2>
+        <ul class="small">
+          <li>Everything is checked inside your browser. Your text never leaves your computer for checking.</li>
+          <li>When connected to a company, it reports <b>that</b> something risky happened: the AI site, the kind of data (for example "2 email addresses") and what you chose. It never reports what you typed or pasted.</li>
+          <li>Real values behind placeholders stay in your browser's memory and are forgotten when the browser closes.</li>
+          <li>It only runs on AI chat sites. It doesn't read your other tabs or your browsing history.</li>
+        </ul>
+      </section>
+    </main>
+    <script src="options.js"></script>
+  </body>
+</html>

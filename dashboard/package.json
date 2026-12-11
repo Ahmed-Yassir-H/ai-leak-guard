@@ -1,0 +1,28 @@
+{
+  "name": "@aileakguard/dashboard",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Company dashboard: AI tool usage, risky events (never their content) and the policy editor.",
+  "scripts": {
+    "dev": "next dev",
+    "build": "next build",
+    "start": "next start",
+    "typecheck": "next typegen && tsc --noEmit"
+  },
+  "dependencies": {
+    "@aileakguard/detector": "*",
+    "@electric-sql/pglite": "^0.5.17",
+    "next": "^16.5.1",
+    "react": "^19.3.1",
+    "react-dom": "^19.3.1",
+    "server-only": "^0.0.1",
+    "zod": "^4.6.7"
+  },
+  "devDependencies": {
+    "@tailwindcss/turbopack": "^4.3.3",
+    "@types/node": "^22.20.8",
+    "@types/react": "^19.3.3",
+    "@types/react-dom": "^19.3.0",
+    "tailwindcss": "^4.3.3"
+  }
+}

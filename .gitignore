@@ -1,0 +1,23 @@
+node_modules/
+.next/
+out/
+dist/
+coverage/
+*.tsbuildinfo
+next-env.d.ts
+
+# local database (PGlite) and secrets
+.data/
+.env
+.env.*
+!.env.example
+
+# packed extension builds
+*.zip
+*.crx
+*.pem
+
+.DS_Store
+Thumbs.db
+.vercel
+extension/dev/build/

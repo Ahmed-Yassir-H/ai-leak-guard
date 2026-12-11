@@ -1,0 +1,67 @@
+// Database schema, applied in order and recorded in schema_migrations.
+// Applied migrations are history: never edit one, add a new one.
+//
+// Rules live in the database too (CHECK constraints), so a bug in the app
+// can't store impossible data. In particular, the events table has no column
+// that could hold what an employee typed: only site, kind of data, counts and
+// outcome.
+export const MIGRATIONS: Array<{ version: number; sql: string }> = [
+  {
+    version: 1,
+    sql: `
+CREATE TABLE organization (
+  id smallint PRIMARY KEY DEFAULT 1 CHECK (id = 1),
+  name text NOT NULL CHECK (char_length(name) BETWEEN 1 AND 100),
+  enrollment_key text NOT NULL CHECK (enrollment_key ~ '^[A-Za-z0-9_-]{20,200}$'),
+  key_rotated_at timestamptz NOT NULL DEFAULT now(),
+  created_at timestamptz NOT NULL DEFAULT now()
+);
+
+CREATE TABLE admins (
+  id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+  email text NOT NULL UNIQUE CHECK (email = lower(email) AND char_length(email) <= 254),
+  password_hash text NOT NULL,
+  created_at timestamptz NOT NULL DEFAULT now()
+);
+
+CREATE TABLE sessions (
+  token_hash text PRIMARY KEY,
+  admin_id uuid NOT NULL REFERENCES admins(id) ON DELETE CASCADE,
+  expires_at timestamptz NOT NULL,
+  created_at timestamptz NOT NULL DEFAULT now()
+);
+
+CREATE TABLE policies (
+  version integer PRIMARY KEY CHECK (version > 0),
+  policy jsonb NOT NULL,
+  created_by uuid REFERENCES admins(id) ON DELETE SET NULL,
+  created_at timestamptz NOT NULL DEFAULT now()
+);
+
+CREATE TABLE installs (
+  install_id uuid PRIMARY KEY,
+  team text CHECK (char_length(team) <= 60),
+  extension_version text CHECK (char_length(extension_version) <= 40),
+  first_seen timestamptz NOT NULL DEFAULT now(),
+  last_seen timestamptz NOT NULL DEFAULT now()
+);
+
+CREATE TABLE events (
+  id uuid PRIMARY KEY,
+  install_id uuid NOT NULL REFERENCES installs(install_id) ON DELETE CASCADE,
+  team text CHECK (char_length(team) <= 60),
+  kind text NOT NULL CHECK (kind IN ('detection', 'false_alarm', 'visit')),
+  site text NOT NULL CHECK (site ~ '^[a-z0-9.-]{1,253}$'),
+  channel text CHECK (channel IN ('paste', 'drop', 'upload', 'submit')),
+  decision text CHECK (decision IN ('allow', 'redact', 'warn', 'block')),
+  outcome text CHECK (outcome IN ('auto_redacted', 'redacted', 'sent_anyway', 'cancelled', 'blocked')),
+  counts jsonb NOT NULL DEFAULT '{}'::jsonb CHECK (jsonb_typeof(counts) = 'object'),
+  policy_version integer,
+  occurred_at timestamptz NOT NULL,
+  received_at timestamptz NOT NULL DEFAULT now()
+);
+CREATE INDEX events_occurred_idx ON events (occurred_at DESC);
+CREATE INDEX events_kind_occurred_idx ON events (kind, occurred_at DESC);
+`,
+  },
+];

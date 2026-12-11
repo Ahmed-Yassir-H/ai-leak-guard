@@ -1,0 +1,125 @@
+# AI Leak Guard
+
+Stops employees from leaking customer data, passwords, API keys and company code into ChatGPT, Claude, Gemini and other AI chatbots, without reading what they write.
+
+A browser extension checks every paste, file upload and message on AI chat sites. Depending on company policy it swaps sensitive values for placeholders like `[CUSTOMER_1]`, warns, or blocks. The AI still gives a useful answer, and the real values are put back into that answer on the employee's own screen. A company dashboard shows which AI tools staff use and how many risky moments were caught, and holds the policy editor.
+
+> Status: first working version (milestones 1 to 3 below). Runs locally; not yet deployed or published to the Chrome Web Store.
+
+## Why
+
+People paste work into AI chatbots to get things done faster, often from personal accounts. Once a customer list, a database password or a piece of source code is pasted, the company has lost control of it, and IT usually never finds out. Samsung engineers pasting internal source code into ChatGPT in 2023 is the best known case. Enterprise tools for this exist, but they are priced for large companies; small and medium businesses mostly have nothing.
+
+## How it works
+
+```mermaid
+flowchart LR
+  subgraph Browser["Employee's browser"]
+    P["Paste, upload or send<br/>on an AI site"] --> D["Detector<br/>(runs locally)"]
+    D -->|nothing found| AI["AI site gets the text as is"]
+    D -->|found| A{"Policy"}
+    A -->|replace| R["[EMAIL_1] goes to the AI;<br/>real value kept in browser memory"]
+    A -->|warn| W["Employee chooses"]
+    A -->|block| B["Stopped"]
+    R --> AI
+    AI --> S["Answer shows real values again,<br/>on this screen only"]
+  end
+  D -. "report: site, kind of data, outcome<br/>(never the text)" .-> DB[("Company dashboard")]
+  DB -. "policy" .-> A
+```
+
+1. **Detection happens in the browser.** Nothing the employee types is sent anywhere to be checked.
+2. **Placeholders keep the AI useful.** `Reply to jane@acme.com about her refund` reaches the AI as `Reply to [EMAIL_1] about her refund`. The same value always gets the same placeholder, so the AI can tell people apart.
+3. **Real values come back locally.** When the answer says `Hi [EMAIL_1]`, the extension shows `Hi jane@acme.com` with a soft highlight. The values live in the browser's memory only and are forgotten when it closes.
+4. **Reports, not surveillance.** The dashboard learns *that* something happened (which AI site, "2 email addresses", what the employee chose). It never receives the text, the values, or a hash of them (a hash of a phone number can be reversed by trying every number).
+
+## What it catches
+
+| Kind | Examples | How false alarms are kept down |
+|---|---|---|
+| API keys and tokens | AWS, Google, GitHub, GitLab, Stripe, Slack, OpenAI, Anthropic, Groq, Hugging Face, npm, SendGrid, Shopify, Azure and more | Exact key formats; documentation example keys are ignored |
+| Passwords and secrets | `DB_PASSWORD=...`, `"password": "..."`, "my password is ..." (English and Arabic) | Values that are code (`req.body.password`), types (`password: string`), env lookups or placeholders are skipped |
+| Private keys, login tokens, connection strings | PEM and PuTTY keys, JWTs, `postgres://user:pass@host` | Placeholder passwords like `user:password@` are skipped |
+| Personal data | Emails, phone numbers, passport numbers, national IDs (US SSN, UK NI, UAE Emirates ID, Saudi ID and Iqama, Malaysian MyKad) | Checksums (Luhn); bare numbers count only next to a context word like "iqama" or "phone", so timestamps and order numbers don't trigger |
+| Financial data | Payment cards, IBANs | Luhn plus real card network prefixes; IBAN country length and check digits; published test cards ignored |
+| Source code | Pastes that look like code | Line scoring that treats JSON, logs and stack traces as neutral; optional company code markers such as `@acme/` |
+| Company terms | Customer names, project code names | Whole word matching in any script; set by the admin |
+| Secret files | `.env`, `id_rsa`, `*.pem`, `*.pfx` uploads | By file name; text files are also scanned before upload |
+
+False alarms are the reason staff switch tools like this off, so the design leans on validation over pattern matching, a sensitivity setting, an allowlist, and a "Report a false alarm" link in every warning. The dashboard counts those reports per kind of data so the admin can see where the policy is too strict.
+
+## Features
+
+**Browser extension (Chrome and Edge, Manifest V3)**
+* Checks pastes, dropped files, file uploads and typed messages (Enter key or send button) on 15 AI chat sites.
+* Three actions per kind of data: replace with placeholders, warn (the employee chooses), or block.
+* Puts real values back into AI answers on screen, without changing the page structure the site relies on.
+* Fails closed: if something goes wrong while handling a stopped paste, nothing is pasted.
+* Works standalone with a built in policy, or connected to a company dashboard. IT can install and connect it on every company browser through Chrome enterprise policy.
+* Settings page with a test area that shows what would be caught and what the AI would receive.
+
+**Company dashboard (Next.js)**
+* Overview: risky moments caught, kept safe versus sent anyway, caught per day, kinds of data, AI tools in use, teams, false alarms.
+* Reports table and CSV export (metadata only).
+* Policy editor with a live "try it" box that runs the same detector on the unsaved policy. Every save is a new version, and each report records which version was in force.
+* Connect page with the enrollment key and the enterprise rollout settings.
+
+## Security and privacy design
+
+* **Reports can't carry text.** The events API uses a strict schema: every field is an enum, number, uuid or hostname, and unknown fields are rejected. The database has no column that could hold prompt content.
+* **Enrollment key, not cookies, for the extension API.** That is why it can allow any origin safely. The key can only read the policy and send reports; admins can replace it at any time.
+* **Admin accounts:** scrypt password hashes, sessions stored as SHA256 hashes of random tokens, per IP rate limits and per account login backoff, a setup token required to create the first admin in production.
+* **Pages:** a fresh Content Security Policy nonce per request, `frame-ancestors 'none'`, and no third party scripts.
+* **Extension:** the warning dialog lives in a closed shadow root, so the AI site can't read or restyle it. Only the extension's own pages can connect or disconnect it.
+* **Repository:** a git hook that runs before each commit (`.githooks/pre-commit`) blocks commits that contain env files or key shaped strings, and test fixtures build fake keys at runtime.
+
+## Run it locally
+
+Needs Node 22.
+
+```bash
+npm install
+npm test                      # 94 tests: detector, extension background, dashboard on an in memory Postgres
+npm run build:extension -- --dev
+```
+
+**Try the extension without installing it:** `node extension/dev/serve.mjs` serves a fake AI chat at http://127.0.0.1:5174 that loads the real content script. Its buttons switch between policies.
+
+**Install it in Chrome or Edge:** open `chrome://extensions`, turn on Developer mode, choose Load unpacked, and pick `extension/dist`.
+
+**Dashboard:**
+
+```bash
+npm run dev -w @aileakguard/dashboard     # http://localhost:3000, first visit opens setup
+node dashboard/scripts/demo-events.mjs --url http://localhost:3000 --key <enrollment key>
+```
+
+The dashboard keeps its data in a real PostgreSQL that runs inside the Node process ([PGlite](https://pglite.dev)), so there is nothing else to install. The demo script sends 30 days of made up reports through the real API and refuses any address other than localhost.
+
+## Project structure
+
+```
+packages/detector/   Detection engine, policy and placeholders. No dependencies; shared by both apps.
+extension/           Manifest V3 extension: content script, background worker, popup, settings page.
+  dev/               Fake AI chat page and a stand in for the chrome APIs, for local testing.
+dashboard/           Next.js 16 dashboard: API for the extension, admin pages, PGlite database.
+```
+
+## Roadmap
+
+* [x] Detection engine with validators and tests
+* [x] Extension: paste, upload, send checks; replace, warn, block; answer restore
+* [x] Dashboard: setup, sign in, overview, reports, CSV, policy editor, enrollment
+* [ ] Names and addresses with a small open source model running in the browser
+* [ ] Read PDF and Word uploads before they leave
+* [ ] Hosted database (Neon) and deployment; durable rate limits across server instances
+* [ ] Chrome Web Store and Microsoft Edge store listing
+* [ ] Customer names shipped to browsers as salted hashes instead of plain text
+* [ ] Admin two step login and several admins per company
+
+## Limitations
+
+* Names and street addresses are only caught when they are on the company's term list (the on device model is next).
+* PDF, Word and image uploads are not read yet; only text files and secret file names are checked.
+* The extension runs on the AI sites listed in its manifest. A site added in the dashboard needs an extension update.
+* A determined employee can still retype data by hand on another device. This tool is about the everyday accident, not a malicious insider.

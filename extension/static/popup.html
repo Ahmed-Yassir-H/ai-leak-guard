@@ -1,0 +1,34 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <title>AI Leak Guard</title>
+    <link rel="stylesheet" href="pages.css" />
+    <style>
+      body { width: 340px; padding: 14px; }
+    </style>
+  </head>
+  <body class="stack">
+    <header class="brand">
+      <img src="icons/icon-48.png" alt="" />
+      <div>
+        <h1>AI Leak Guard</h1>
+        <p class="muted small" id="org">Loading…</p>
+      </div>
+    </header>
+    <p><span class="pill off" id="tab-status">Checking this tab…</span></p>
+    <section class="stats">
+      <div class="stat"><b id="today">0</b><span class="muted small">caught today</span></div>
+      <div class="stat"><b id="total">0</b><span class="muted small">caught in total</span></div>
+    </section>
+    <section class="card">
+      <h2>Recent</h2>
+      <ul class="plain small" id="recent"><li class="muted">Nothing caught yet.</li></ul>
+    </section>
+    <p class="muted small" id="sync"></p>
+    <div class="row">
+      <button id="settings" type="button">Settings and test area</button>
+    </div>
+    <script src="popup.js"></script>
+  </body>
+</html>

@@ -1,0 +1,26 @@
+{
+  "name": "ai-leak-guard",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Stops employees from leaking customer data, passwords, keys and company code into AI chatbots.",
+  "engines": {
+    "node": "22.x"
+  },
+  "workspaces": [
+    "packages/*",
+    "extension",
+    "dashboard"
+  ],
+  "scripts": {
+    "test": "vitest run",
+    "test:watch": "vitest",
+    "typecheck": "tsc -p packages/detector --noEmit && tsc -p extension --noEmit",
+    "build:extension": "npm run build -w extension",
+    "dev:dashboard": "npm run dev -w dashboard",
+    "prepare": "node scripts/setup-git-hooks.mjs"
+  },
+  "devDependencies": {
+    "typescript": "^5",
+    "vitest": "^5.1.2"
+  }
+}

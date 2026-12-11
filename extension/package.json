@@ -1,0 +1,18 @@
+{
+  "name": "@aileakguard/extension",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "Browser extension (Chrome and Edge, Manifest V3) that checks pastes, uploads and messages on AI chat sites.",
+  "scripts": {
+    "build": "node build.mjs",
+    "watch": "node build.mjs --watch"
+  },
+  "dependencies": {
+    "@aileakguard/detector": "*"
+  },
+  "devDependencies": {
+    "@types/chrome": "^0.3.10",
+    "esbuild": "^0.28.2"
+  }
+}

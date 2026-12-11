@@ -1,0 +1,13 @@
+{
+  "name": "@aileakguard/detector",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Finds secrets, personal data and company code in text, and swaps them for placeholders. No dependencies; runs in the browser and in Node.",
+  "type": "module",
+  "main": "./src/index.ts",
+  "types": "./src/index.ts",
+  "exports": {
+    ".": "./src/index.ts"
+  },
+  "sideEffects": false
+}

@@ -1,0 +1,20 @@
+{
+  "type": "object",
+  "properties": {
+    "dashboardUrl": {
+      "title": "Dashboard address",
+      "description": "The company dashboard, for example https://leakguard.example.com",
+      "type": "string"
+    },
+    "enrollmentKey": {
+      "title": "Enrollment key",
+      "description": "Shown on the dashboard's Setup page.",
+      "type": "string"
+    },
+    "team": {
+      "title": "Team label",
+      "description": "Optional. Groups this browser's reports under a team name in the dashboard.",
+      "type": "string"
+    }
+  }
+}

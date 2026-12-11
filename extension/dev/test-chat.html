@@ -1,0 +1,187 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Test chat (AI Leak Guard dev page)</title>
+    <style>
+      :root { color-scheme: light; font: 15px/1.5 ui-sans-serif, system-ui, sans-serif; }
+      body { margin: 0; background: #f4f4f5; color: #18181b; }
+      header { padding: 12px 20px; background: #18181b; color: #fafafa; display: flex; justify-content: space-between; align-items: center; gap: 12px; flex-wrap: wrap; }
+      header small { color: #a1a1aa; }
+      main { max-width: 900px; margin: 0 auto; padding: 16px; display: grid; gap: 16px; }
+      .panel { background: #fff; border: 1px solid #e4e4e7; border-radius: 12px; padding: 14px; }
+      .messages { display: grid; gap: 10px; min-height: 120px; }
+      .msg { padding: 10px 12px; border-radius: 10px; white-space: pre-wrap; max-width: 85%; }
+      .user { background: #e0e7ff; justify-self: end; }
+      .assistant { background: #f4f4f5; }
+      .composer { display: flex; gap: 8px; align-items: flex-end; margin-top: 8px; }
+      textarea, .rich { flex: 1; min-height: 44px; max-height: 200px; overflow: auto; font: inherit; border: 1px solid #d4d4d8; border-radius: 10px; padding: 10px; background: #fff; }
+      .rich:empty::before { content: attr(data-placeholder); color: #a1a1aa; }
+      button { font: inherit; padding: 8px 14px; border-radius: 10px; border: 1px solid #d4d4d8; background: #fff; cursor: pointer; }
+      button.send { background: #18181b; color: #fff; border-color: #18181b; }
+      .drop { border: 2px dashed #a1a1aa; border-radius: 10px; padding: 18px; text-align: center; color: #52525b; }
+      .drop.over { border-color: #4f46e5; background: #eef2ff; }
+      .files { font: 13px ui-monospace, Consolas, monospace; white-space: pre-wrap; margin: 8px 0 0; }
+      .row { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; }
+      h2 { font-size: 15px; margin: 0 0 6px; }
+    </style>
+  </head>
+  <body>
+    <header>
+      <div><b>Test chat</b> <small>a fake AI site for trying AI Leak Guard locally</small></div>
+      <div class="row">
+        <button type="button" data-policy="default">Default policy</button>
+        <button type="button" data-policy="warn">Warn on everything</button>
+        <button type="button" data-policy="block">Block everything</button>
+      </div>
+    </header>
+    <main>
+      <section class="panel">
+        <h2>Conversation</h2>
+        <div class="messages" id="messages"></div>
+      </section>
+
+      <section class="panel">
+        <h2>Rich editor (like ChatGPT and Claude)</h2>
+        <form class="composer" id="rich-form">
+          <div class="rich" id="rich" contenteditable="true" role="textbox" aria-label="Message" data-placeholder="Message the fake AI…"></div>
+          <button class="send" type="submit" aria-label="Send message" data-testid="send-button">Send</button>
+        </form>
+      </section>
+
+      <section class="panel">
+        <h2>Plain text box</h2>
+        <form class="composer" id="plain-form">
+          <textarea id="plain" rows="2" placeholder="Message the fake AI…"></textarea>
+          <button class="send" type="submit" aria-label="Send">Send</button>
+        </form>
+      </section>
+
+      <section class="panel">
+        <h2>Files</h2>
+        <div class="row">
+          <input type="file" id="file" multiple />
+        </div>
+        <div class="drop" id="drop" style="margin-top: 10px">Drop files here</div>
+        <pre class="files" id="files">No files received yet.</pre>
+      </section>
+    </main>
+
+    <script>
+      // Fake chat app. The rich editor handles paste the way ProseMirror does:
+      // it reads clipboardData itself and cancels the browser's default.
+      const messages = document.getElementById("messages");
+      const rich = document.getElementById("rich");
+      const plain = document.getElementById("plain");
+
+      function bubble(text, who) {
+        const div = document.createElement("div");
+        div.className = `msg ${who}`;
+        div.textContent = text;
+        messages.append(div);
+      }
+
+      function reply(sent) {
+        const placeholders = [...new Set(sent.match(/\[[A-Z][A-Z0-9_]*_\d+\]/g) || [])];
+        const text = placeholders.length
+          ? `Sure! Here is a draft:\n\nHi ${placeholders[0]},\nThanks for your patience. I've noted ${placeholders.slice(1).join(", ") || "your details"} and our team will follow up today.`
+          : `You said: "${sent.slice(0, 120)}". How can I help further?`;
+        // Stream the answer in small pieces, like a real AI site.
+        const div = document.createElement("div");
+        div.className = "msg assistant";
+        const node = document.createTextNode("");
+        div.append(node);
+        messages.append(div);
+        let i = 0;
+        const timer = setInterval(() => {
+          i = Math.min(text.length, i + 6);
+          node.nodeValue = text.slice(0, i);
+          if (i >= text.length) clearInterval(timer);
+        }, 30);
+      }
+
+      function send(text) {
+        if (!text.trim()) return;
+        bubble(text, "user");
+        setTimeout(() => reply(text), 300);
+      }
+
+      rich.addEventListener("paste", (e) => {
+        e.preventDefault();
+        const files = [...e.clipboardData.files];
+        if (files.length) return showFiles(files, "pasted");
+        const text = e.clipboardData.getData("text/plain");
+        const sel = window.getSelection();
+        if (!sel.rangeCount) return;
+        const range = sel.getRangeAt(0);
+        range.deleteContents();
+        const node = document.createTextNode(text);
+        range.insertNode(node);
+        range.setStartAfter(node);
+        range.collapse(true);
+        sel.removeAllRanges();
+        sel.addRange(range);
+      });
+      rich.addEventListener("keydown", (e) => {
+        if (e.key === "Enter" && !e.shiftKey) {
+          e.preventDefault();
+          document.getElementById("rich-form").requestSubmit();
+        }
+      });
+      document.getElementById("rich-form").addEventListener("submit", (e) => {
+        e.preventDefault();
+        send(rich.innerText);
+        rich.textContent = "";
+      });
+
+      plain.addEventListener("keydown", (e) => {
+        if (e.key === "Enter" && !e.shiftKey) {
+          e.preventDefault();
+          document.getElementById("plain-form").requestSubmit();
+        }
+      });
+      document.getElementById("plain-form").addEventListener("submit", (e) => {
+        e.preventDefault();
+        send(plain.value);
+        plain.value = "";
+      });
+
+      async function showFiles(files, how) {
+        const out = [];
+        for (const f of files) {
+          const text = /text|json|csv|javascript/.test(f.type) || /\.(txt|csv|json|env|md|js|py)$/i.test(f.name) ? await f.text() : `(${f.size} bytes)`;
+          out.push(`${how}: ${f.name}\n${text.slice(0, 300)}`);
+        }
+        document.getElementById("files").textContent = out.join("\n\n");
+      }
+      document.getElementById("file").addEventListener("change", (e) => showFiles([...e.target.files], "uploaded"));
+      const drop = document.getElementById("drop");
+      drop.addEventListener("dragover", (e) => {
+        e.preventDefault();
+        drop.classList.add("over");
+      });
+      drop.addEventListener("dragleave", () => drop.classList.remove("over"));
+      drop.addEventListener("drop", (e) => {
+        e.preventDefault();
+        drop.classList.remove("over");
+        showFiles([...e.dataTransfer.files], "dropped");
+      });
+
+      const policies = {
+        default: () => window.alg.resetPolicy(),
+        warn: () =>
+          window.alg.setPolicy({
+            actions: Object.fromEntries(["private_key", "api_key", "jwt", "password", "connection_string", "secret_file", "email", "phone", "national_id", "passport", "credit_card", "iban", "source_code", "custom_term"].map((id) => [id, "warn"])),
+            customTerms: [{ term: "Northwind Traders", label: "CUSTOMER" }],
+          }),
+        block: () =>
+          window.alg.setPolicy({
+            actions: Object.fromEntries(["private_key", "api_key", "jwt", "password", "connection_string", "secret_file", "email", "phone", "national_id", "passport", "credit_card", "iban", "source_code", "custom_term"].map((id) => [id, "block"])),
+          }),
+      };
+      for (const b of document.querySelectorAll("[data-policy]")) b.addEventListener("click", () => policies[b.dataset.policy]());
+    </script>
+    <script src="build/harness.js"></script>
+  </body>
+</html>
