@@ -9,6 +9,12 @@
 //
 // Failure mode is closed: if anything goes wrong while handling a stopped
 // event, nothing is pasted or uploaded.
+//
+// The on device name model is asynchronous, so it is asked only when the text
+// plausibly holds a name (mayContainNames). A paste is held while it runs and
+// replayed untouched if nothing is found; a typed message is checked while the
+// employee pauses, so pressing Enter usually needs no wait. If the model is
+// slow or unavailable, the rules alone decide (names are lower risk than keys).
 import {
   DETECTORS,
   MAX_SCAN_BYTES,
@@ -20,9 +26,10 @@ import {
   type Finding,
   type Policy,
 } from "@aileakguard/detector";
+import { mayContainNames } from "../shared/ner";
 import type { EventInput, Request, ResponseMap } from "../shared/protocol";
 import { editorFrom, getText, insertText, replaceAll, restoreSelection, saveSelection, type Editor } from "./editor";
-import { askUser, isOurUi, notify, type Channel } from "./ui";
+import { REFRESH_MESSAGE, askUser, extensionGone, isOurUi, notify, type Channel } from "./ui";
 
 export interface GuardContext {
   /** Hostname without www, e.g. chatgpt.com. */
@@ -31,7 +38,13 @@ export interface GuardContext {
   /** Is protection on for this site under the current policy? */
   active: () => boolean;
   send: <R extends Request>(req: R) => Promise<ResponseMap[R["type"]]>;
+  /** Names found by the on device model, or null if it isn't available in time. */
+  names?: (text: string, timeoutMs: number) => Promise<Finding[] | null>;
 }
+
+/** How long a paste, upload or send may wait for the name model before the rules decide alone. */
+const WAIT = { paste: 3000, upload: 5000, send: 1500 };
+const CACHE_SIZE = 30;
 
 const stop = (e: Event) => {
   e.preventDefault();
@@ -51,6 +64,25 @@ export function installGuard(ctx: GuardContext) {
   const scanningInputs = new WeakSet<HTMLInputElement>();
   let lastEditor: Editor | null = null;
   let busy = false;
+  /** Model results for recent texts (the message being typed), so Enter rarely waits. */
+  const namesCache = new Map<string, Finding[]>();
+  let warmedUp = false;
+
+  const wantsModel = (text: string) => Boolean(ctx.names && ctx.policy().nameModel && mayContainNames(text));
+
+  async function modelNames(text: string, timeoutMs: number): Promise<Finding[]> {
+    if (!wantsModel(text)) return [];
+    const cached = namesCache.get(text);
+    if (cached) return cached;
+    const found = (await ctx.names!(text, timeoutMs).catch(() => null)) ?? null;
+    if (found) {
+      namesCache.set(text, found);
+      if (namesCache.size > CACHE_SIZE) namesCache.delete(namesCache.keys().next().value!);
+    }
+    return found ?? [];
+  }
+
+  const check = (text: string, model: Finding[] = []) => withoutAllowed(evaluate(text, ctx.policy(), { modelFindings: model }));
 
   const withoutAllowed = (ev: Evaluation): Evaluation =>
     allowed.size ? decide(ev.findings.filter((f) => !allowed.has(f.value)), ctx.policy()) : ev;
@@ -68,6 +100,7 @@ export function installGuard(ctx: GuardContext) {
   }
 
   function failed() {
+    if (extensionGone()) return notify(REFRESH_MESSAGE, { seconds: 20 });
     notify("AI Leak Guard couldn't finish checking this, so nothing was added. Please try again.");
   }
 
@@ -127,7 +160,8 @@ export function installGuard(ctx: GuardContext) {
     const extra = named ? [named] : [];
     if (isScannableTextFile(file.name, file.type) && file.size <= MAX_SCAN_BYTES) {
       const text = await file.text();
-      return { file, text, ev: evaluate(text, policy, extra) };
+      const model = await modelNames(text.slice(0, 50_000), WAIT.upload);
+      return { file, text, ev: evaluate(text, policy, { fileFindings: extra, modelFindings: model }) };
     }
     return { file, text: null, ev: decide(extra.filter((f) => f.confidence >= policy.minConfidence), policy) };
   }
@@ -234,14 +268,39 @@ export function installGuard(ctx: GuardContext) {
     }
     const text = e.clipboardData.getData("text/plain");
     if (!text) return;
-    const ev = withoutAllowed(evaluate(text, ctx.policy()));
-    if (ev.decision === "allow") return;
+    const ev = check(text);
+    const askModel = wantsModel(text);
+    if (ev.decision === "allow" && !askModel) return;
     stop(e);
     const saved = saveSelection(editor);
-    void resolveText(ev, text, "paste", (t) => {
+    const original = copyData(e.clipboardData);
+    const put = (t: string) => {
       restoreSelection(saved);
       insertText(editor, t, ours);
-    });
+    };
+    if (!askModel) return void resolveText(ev, text, "paste", put);
+    void (async () => {
+      busy = true;
+      const full = check(text, await modelNames(text, WAIT.paste));
+      busy = false;
+      if (full.decision === "allow") {
+        // Nothing found after all: hand the site the original paste, formatting and all.
+        restoreSelection(saved);
+        const replay = new ClipboardEvent("paste", { clipboardData: original, bubbles: true, cancelable: true, composed: true });
+        ours.add(replay);
+        editor.dispatchEvent(replay);
+        if (!replay.defaultPrevented) insertText(editor, text, ours);
+        return;
+      }
+      await resolveText(full, text, "paste", put);
+    })();
+  }
+
+  /** A copy of every text format in a paste or drop, readable after the event has ended. */
+  function copyData(source: DataTransfer): DataTransfer {
+    const copy = new DataTransfer();
+    for (const type of source.types) if (type !== "Files") copy.setData(type, source.getData(type));
+    return copy;
   }
 
   // ---- drag and drop (files, or a text selection) ----
@@ -282,10 +341,21 @@ export function installGuard(ctx: GuardContext) {
     const text = e.dataTransfer.getData("text/plain");
     const editor = editorFrom(e.target);
     if (!text || !editor) return;
-    const ev = withoutAllowed(evaluate(text, ctx.policy()));
-    if (ev.decision === "allow") return;
+    const ev = check(text);
+    const askModel = wantsModel(text);
+    if (ev.decision === "allow" && !askModel) return;
     stop(e);
-    void resolveText(ev, text, "paste", (t) => insertText(editor, t, ours));
+    const original = copyData(e.dataTransfer);
+    void (async () => {
+      const full = askModel ? check(text, await modelNames(text, WAIT.paste)) : ev;
+      if (full.decision === "allow") {
+        const replay = new DragEvent("drop", { ...init, dataTransfer: original });
+        ours.add(replay);
+        target.dispatchEvent(replay);
+        return;
+      }
+      await resolveText(full, text, "paste", (t) => insertText(editor, t, ours));
+    })();
   }
 
   // ---- file picker ----
@@ -320,20 +390,58 @@ export function installGuard(ctx: GuardContext) {
   function checkBeforeSend(e: Event, editor: Editor) {
     const text = getText(editor);
     if (!text.trim()) return;
-    const ev = withoutAllowed(evaluate(text, ctx.policy()));
+    const cached = namesCache.get(text);
+    if (wantsModel(text) && !cached) {
+      // The model hasn't seen this exact text yet (Enter pressed right after typing): hold the send
+      // briefly, then either continue with what was found or replay the send untouched.
+      stop(e);
+      busy = true;
+      void modelNames(text, WAIT.send).then((model) => {
+        busy = false;
+        const full = check(text, model);
+        if (full.decision === "allow") return resend(e, editor);
+        afterCheck(full, text, editor);
+      });
+      return;
+    }
+    const ev = check(text, cached ?? []);
     if (ev.decision === "allow") return;
     stop(e);
+    afterCheck(ev, text, editor);
+  }
+
+  /** Send again the way the employee did: Enter in the box, or a click on the same button. */
+  function resend(original: Event, editor: Editor) {
+    let again: Event;
+    if (original instanceof KeyboardEvent) {
+      again = new KeyboardEvent("keydown", { key: "Enter", code: "Enter", bubbles: true, cancelable: true, composed: true });
+      ours.add(again);
+      editor.dispatchEvent(again);
+    } else {
+      const btn = sendButtonFrom(original.target);
+      if (!btn) return notify("Checked. Press send to send your message.");
+      again = new MouseEvent("click", { bubbles: true, cancelable: true, composed: true });
+      ours.add(again);
+      btn.dispatchEvent(again);
+    }
+  }
+
+  function afterCheck(ev: Evaluation, text: string, editor: Editor) {
     void resolveText(ev, text, "submit", (t) => {
       if (t === text) return;
       replaceAll(editor, t, ours);
-      // Editors can handle inserted text their own way. If the box doesn't now hold
-      // exactly the safe text, say so before the employee sends anything.
+      // Editors can handle inserted text their own way, and some (Gemini's) apply it a
+      // moment later. If the box still doesn't hold exactly the safe text after about a
+      // second, say so before the employee sends anything.
       const want = t.replace(/\s+/g, " ").trim();
-      requestAnimationFrame(() => {
-        if (getText(editor).replace(/\s+/g, " ").trim() !== want) {
-          notify("AI Leak Guard couldn't update your message as expected. Check the text in the box before sending.", { seconds: 15 });
-        }
-      });
+      const matches = () => getText(editor).replace(/\s+/g, " ").trim() === want;
+      let tries = 0;
+      const verify = () => {
+        if (matches()) return;
+        if (++tries < 5) return void setTimeout(verify, 250);
+        notify("AI Leak Guard couldn't update your message as expected. Check the text in the box before sending.", { seconds: 15 });
+      };
+      setTimeout(verify, 50);
     });
   }
 
@@ -374,7 +482,26 @@ export function installGuard(ctx: GuardContext) {
 
   function onFocusIn(e: FocusEvent) {
     const editor = editorFrom(e.target);
-    if (editor && !isOurUi(editor)) lastEditor = editor;
+    if (!editor || isOurUi(editor)) return;
+    lastEditor = editor;
+    // Load the model when someone starts using the chat box, not on every page load.
+    if (!warmedUp && ctx.names && ctx.policy().nameModel && ctx.active()) {
+      warmedUp = true;
+      void ctx.send({ type: "warmup" }).catch(() => {});
+    }
+  }
+
+  // Check the message for names while the employee pauses typing, so Enter rarely has to wait.
+  let typingTimer: ReturnType<typeof setTimeout> | undefined;
+  function onTyping(e: Event) {
+    if (ours.has(e) || !ctx.active()) return;
+    const editor = editorFrom(e.target);
+    if (!editor || isOurUi(editor)) return;
+    clearTimeout(typingTimer);
+    typingTimer = setTimeout(() => {
+      const text = getText(editor);
+      if (wantsModel(text) && !namesCache.has(text)) void modelNames(text, WAIT.paste);
+    }, 350);
   }
 
   const opts = { capture: true };
@@ -385,6 +512,7 @@ export function installGuard(ctx: GuardContext) {
   window.addEventListener("keydown", onKeydown, opts);
   window.addEventListener("click", onClick, opts);
   window.addEventListener("focusin", onFocusIn, opts);
+  window.addEventListener("input", onTyping, opts);
 
   return () => {
     window.removeEventListener("paste", onPaste, opts);
@@ -394,5 +522,6 @@ export function installGuard(ctx: GuardContext) {
     window.removeEventListener("keydown", onKeydown, opts);
     window.removeEventListener("click", onClick, opts);
     window.removeEventListener("focusin", onFocusIn, opts);
+    window.removeEventListener("input", onTyping, opts);
   };
 }

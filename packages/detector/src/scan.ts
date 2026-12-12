@@ -1,6 +1,7 @@
 import { detectSourceCode } from "./detectors/code";
 import { detectCustomTerms } from "./detectors/custom";
 import { detectCards, detectIbans } from "./detectors/financial";
+import { detectNames } from "./detectors/names";
 import { detectEmails, detectNationalIds, detectPassports, detectPhones } from "./detectors/personal";
 import { detectSecrets } from "./detectors/secrets";
 import type { DetectorId, Finding, ScanOptions } from "./types";
@@ -13,6 +14,8 @@ export interface ScanRunOptions extends ScanOptions {
   minConfidence?: number;
   /** Detectors switched off by policy. */
   disabled?: ReadonlySet<DetectorId>;
+  /** Findings in this same text from elsewhere (the name model), merged before overlaps are resolved. */
+  extra?: Finding[];
 }
 
 /** Allowlist comparison ignores case, spaces and phone punctuation. */
@@ -38,6 +41,8 @@ export function scan(text: string, opts: ScanRunOptions = {}): Finding[] {
     ...(on("credit_card") ? detectCards(input) : []),
     ...(on("iban") ? detectIbans(input) : []),
     ...(on("custom_term") ? detectCustomTerms(input, opts.customTerms) : []),
+    ...(on("person_name") ? detectNames(input) : []),
+    ...(opts.extra ?? []).filter((f) => f.end <= input.length),
   ];
 
   const allow = new Set((opts.allowlist ?? []).map(normalizeForAllowlist).filter(Boolean));

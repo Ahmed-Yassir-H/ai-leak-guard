@@ -23,7 +23,14 @@
     "service_worker": "background.js",
     "type": "module"
   },
-  "permissions": ["storage", "alarms"],
+  "permissions": [
+    "storage",
+    "alarms",
+    "offscreen"
+  ],
+  "content_security_policy": {
+    "extension_pages": "script-src 'self' 'wasm-unsafe-eval'; object-src 'self'"
+  },
   "storage": {
     "managed_schema": "managed_schema.json"
   },
@@ -48,7 +55,9 @@
         "https://meta.ai/*",
         "https://chat.qwen.ai/*"
       ],
-      "js": ["content.js"],
+      "js": [
+        "content.js"
+      ],
       "run_at": "document_start",
       "all_frames": false
     }

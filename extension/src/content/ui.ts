@@ -244,6 +244,13 @@ export function askUser(opts: DialogOptions): Promise<Choice> {
 let toastTimer: ReturnType<typeof setTimeout> | undefined;
 
 /** A short notice in the corner that disappears by itself. */
+/**
+ * True when the extension was reloaded or updated after this page loaded: this script
+ * is then cut off from it (chrome.runtime.id disappears) until the page is refreshed.
+ */
+export const extensionGone = () => typeof chrome !== "undefined" && !chrome.runtime?.id;
+export const REFRESH_MESSAGE = "AI Leak Guard was updated. Refresh this page so it can keep checking your messages.";
+
 export function notify(message: string, opts: { onFalseAlarm?: () => void; seconds?: number } = {}) {
   const { layer } = mount();
   layer.querySelector(".toast")?.remove();

@@ -12,8 +12,11 @@ export {
   effectiveAction,
   isProtectedSite,
   siteName,
+  type EvaluateExtras,
 } from "./policy";
 export { PlaceholderVault, redact, restore, maskValue, PLACEHOLDER_RE, MAX_VAULT_ENTRIES, type VaultData, type Redaction } from "./vault";
 export { checkFileName, isScannableTextFile, MAX_SCAN_BYTES } from "./detectors/files";
 export { sanitizeLabel } from "./detectors/custom";
+export { detectNames, detectNameColumns } from "./detectors/names";
+export { FIRST_NAMES as FIRST_NAMES_FOR_GATE } from "./data/names";
 export { luhnValid, ibanValid, entropy } from "./validators";

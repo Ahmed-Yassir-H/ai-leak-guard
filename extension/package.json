@@ -9,7 +9,8 @@
     "watch": "node build.mjs --watch"
   },
   "dependencies": {
-    "@aileakguard/detector": "*"
+    "@aileakguard/detector": "*",
+    "@huggingface/transformers": "^4.3.2"
   },
   "devDependencies": {
     "@types/chrome": "^0.3.10",

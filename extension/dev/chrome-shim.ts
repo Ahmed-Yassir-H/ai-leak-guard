@@ -2,6 +2,7 @@
 // logic can run inside an ordinary web page (dev/test-chat.html). Only for
 // local testing: the shipped extension never includes this file.
 import { createBackground, type KV } from "../src/background/core";
+import { createModelClient } from "../src/shared/model-client";
 
 type Listener = (changes: Record<string, { oldValue?: unknown; newValue?: unknown }>, area: string) => void;
 const listeners: Listener[] = [];
@@ -38,6 +39,8 @@ export const background = createBackground({
   uuid: () => crypto.randomUUID(),
   version: "0.1.0-dev",
   devSites: ["localhost", "127.0.0.1"],
+  // The real model worker from the built extension, served by dev/serve.mjs under /dist/.
+  model: createModelClient(new URL("/dist/ner-worker.js", location.href).href),
 });
 
 const asGetter = (area: KV) => async (key: string | null) => {

@@ -72,6 +72,15 @@ export const DETECTORS: Record<DetectorId, DetectorInfo> = {
     redactable: false,
     defaultAction: "block",
   },
+  person_name: {
+    id: "person_name",
+    name: "People's names",
+    category: "personal",
+    description: "Names after titles, greetings and words like customer or patient, first and last name pairs, name columns in files, and anything the on device model finds.",
+    label: "NAME",
+    redactable: true,
+    defaultAction: "redact",
+  },
   email: {
     id: "email",
     name: "Email addresses",

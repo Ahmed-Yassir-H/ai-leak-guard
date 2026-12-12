@@ -40,6 +40,7 @@ flowchart LR
 | API keys and tokens | AWS, Google, GitHub, GitLab, Stripe, Slack, OpenAI, Anthropic, Groq, Hugging Face, npm, SendGrid, Shopify, Azure and more | Exact key formats; documentation example keys are ignored |
 | Passwords and secrets | `DB_PASSWORD=...`, `"password": "..."`, "my password is ..." (English and Arabic) | Values that are code (`req.body.password`), types (`password: string`), env lookups or placeholders are skipped |
 | Private keys, login tokens, connection strings | PEM and PuTTY keys, JWTs, `postgres://user:pass@host` | Placeholder passwords like `user:password@` are skipped |
+| People's names | "Jane Cooper", "Dear Sarah", "Mr O'Neil", "ask Omar", Arabic names after a title, every value in a CSV "Name" column | Two layers: instant rules need evidence beyond a capital letter (a title, a greeting, words like customer or patient, a known first name plus a surname), and a small model running inside the browser catches names the rules miss. Words like Will, Grace and May are not flagged |
 | Personal data | Emails, phone numbers, passport numbers, national IDs (US SSN, UK NI, UAE Emirates ID, Saudi ID and Iqama, Malaysian MyKad) | Checksums (Luhn); bare numbers count only next to a context word like "iqama" or "phone", so timestamps and order numbers don't trigger |
 | Financial data | Payment cards, IBANs | Luhn plus real card network prefixes; IBAN country length and check digits; published test cards ignored |
 | Source code | Pastes that look like code | Line scoring that treats JSON, logs and stack traces as neutral; optional company code markers such as `@acme/` |
@@ -70,6 +71,7 @@ False alarms are the reason staff switch tools like this off, so the design lean
 * **Enrollment key, not cookies, for the extension API.** That is why it can allow any origin safely. The key can only read the policy and send reports; admins can replace it at any time.
 * **Admin accounts:** scrypt password hashes, sessions stored as SHA256 hashes of random tokens, per IP rate limits and per account login backoff, a setup token required to create the first admin in production.
 * **Pages:** a fresh Content Security Policy nonce per request, `frame-ancestors 'none'`, and no third party scripts.
+* **Name model inside the browser:** a 29 MB open source model ([bert small PII detection](https://huggingface.co/onnx-community/bert-small-pii-detection-ONNX), Apache 2.0) ships inside the extension with its WebAssembly runtime. It runs in a Web Worker in a hidden extension page. Nothing is downloaded at runtime and no text leaves the browser; the build pins the model version and checks its SHA256.
 * **Extension:** the warning dialog lives in a closed shadow root, so the AI site can't read or restyle it. Only the extension's own pages can connect or disconnect it.
 * **Repository:** a git hook that runs before each commit (`.githooks/pre-commit`) blocks commits that contain env files or key shaped strings, and test fixtures build fake keys at runtime.
 
@@ -79,9 +81,11 @@ Needs Node 22.
 
 ```bash
 npm install
-npm test                      # 103 tests: detector, extension background, dashboard on an in memory Postgres
+npm test                      # 142 tests: detector, name model mapping, extension background, dashboard on an in memory Postgres
 npm run build:extension -- --dev
 ```
+
+The first build downloads the name model once (29 MB, pinned version, checksum verified) into `extension/models`, which git ignores. After that, building works offline.
 
 **Try the extension without installing it:** `node extension/dev/serve.mjs` serves a fake AI chat at http://127.0.0.1:5174 that loads the real content script. Its buttons switch between policies.
 
@@ -111,7 +115,8 @@ dashboard/           Next.js 16 dashboard: API for the extension, admin pages, P
 * [x] Extension: paste, upload, send checks; replace, warn, block; answer restore
 * [x] Dashboard: setup, sign in, overview, reports, CSV, policy editor, enrollment
 * [x] Manual test on ChatGPT, Claude and Gemini (checklist in `extension/TESTING.md`)
-* [ ] Names and addresses with a small open source model running in the browser
+* [x] People's names: rules plus a small open source model running in the browser
+* [ ] Street addresses (the name model already spots them)
 * [ ] Read PDF and Word uploads before they leave
 * [ ] Hosted database (Neon) and deployment; durable rate limits across server instances
 * [ ] Chrome Web Store and Microsoft Edge store listing
@@ -120,7 +125,8 @@ dashboard/           Next.js 16 dashboard: API for the extension, admin pages, P
 
 ## Limitations
 
-* Names and street addresses are only caught when they are on the company's term list (the on device model is next).
+* Names are found by rules and a small English focused model. Unusual names in very short fragments, and names in scripts other than Latin and Arabic, can be missed. Public figures are flagged like anyone else ("in the style of Emily Dickinson"); staff can report it as a false alarm, and admins can set names to Warn.
+* Street addresses are not caught yet.
 * PDF, Word and image uploads are not read yet; only text files and secret file names are checked.
 * The extension runs on the AI sites listed in its manifest. A site added in the dashboard needs an extension update.
 * A determined employee can still retype data by hand on another device. This tool is about the everyday accident, not a malicious insider.

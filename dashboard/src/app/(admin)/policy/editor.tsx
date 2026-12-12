@@ -224,6 +224,15 @@ export function PolicyEditor({ initial, falseAlarms, history }: { initial: Polic
                 <span className="block text-xs text-zinc-500 dark:text-zinc-400">The AI only ever sees placeholders; the swap back happens inside the browser.</span>
               </span>
             </label>
+            <label className="flex items-start gap-3">
+              <input type="checkbox" className="mt-0.5 size-4 accent-indigo-600" checked={policy.nameModel} onChange={(e) => set("nameModel", e.target.checked)} />
+              <span>
+                <span className="font-medium">Use the on device name model</span>
+                <span className="block text-xs text-zinc-500 dark:text-zinc-400">
+                  A small model (29 MB, shipped inside the extension) finds names the rules miss, such as a first name on its own. It runs in each employee&apos;s browser; nothing is downloaded or sent. The &quot;Try it&quot; box here uses the rules only.
+                </span>
+              </span>
+            </label>
             <fieldset className="pt-2">
               <legend className="mb-2 font-medium">File uploads to AI tools</legend>
               <div className="grid gap-2 sm:grid-cols-3">

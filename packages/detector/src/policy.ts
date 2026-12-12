@@ -57,6 +57,7 @@ export function defaultPolicy(): Policy {
     codeMarkers: [],
     minCodeLines: 8,
     fileUploads: "scan",
+    nameModel: true,
     sites: [...DEFAULT_SITES],
   };
 }
@@ -93,6 +94,7 @@ export function normalizePolicy(input: unknown): Policy {
   if (typeof p.minConfidence === "number" && p.minConfidence >= 0 && p.minConfidence <= 1) base.minConfidence = p.minConfidence;
   if (typeof p.allowOverride === "boolean") base.allowOverride = p.allowOverride;
   if (typeof p.restorePlaceholders === "boolean") base.restorePlaceholders = p.restorePlaceholders;
+  if (typeof p.nameModel === "boolean") base.nameModel = p.nameModel;
   if (Array.isArray(p.customTerms)) {
     base.customTerms = p.customTerms
       .filter((t): t is { term: string; label?: string } => !!t && typeof t === "object" && typeof (t as { term?: unknown }).term === "string")
@@ -137,8 +139,15 @@ export function decide(findings: Finding[], policy: Policy): Evaluation {
   return { decision, findings: kept, counts, canRedact };
 }
 
+export interface EvaluateExtras {
+  /** Findings about a file rather than its text (a secret file name). Not positioned in the text. */
+  fileFindings?: Finding[];
+  /** Findings in the text from the on device name model. */
+  modelFindings?: Finding[];
+}
+
 /** Scan text under a policy and decide what should happen. */
-export function evaluate(text: string, policy: Policy, extra: Finding[] = []): Evaluation {
+export function evaluate(text: string, policy: Policy, extras: EvaluateExtras = {}): Evaluation {
   const disabled = new Set(DETECTOR_IDS.filter((id) => policy.actions[id] === "off"));
   const findings = scan(text, {
     customTerms: policy.customTerms,
@@ -148,7 +157,8 @@ export function evaluate(text: string, policy: Policy, extra: Finding[] = []): E
     minCodeLines: policy.minCodeLines,
     minConfidence: policy.minConfidence,
     disabled,
+    extra: extras.modelFindings,
   });
-  const fromExtra = extra.filter((f) => f.confidence >= policy.minConfidence && !disabled.has(f.detector));
-  return decide([...fromExtra, ...findings], policy);
+  const fromFile = (extras.fileFindings ?? []).filter((f) => f.confidence >= policy.minConfidence && !disabled.has(f.detector));
+  return decide([...fromFile, ...findings], policy);
 }

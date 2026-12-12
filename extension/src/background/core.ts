@@ -1,6 +1,7 @@
 // Everything the background service worker does, written against small
 // interfaces instead of the chrome.* APIs, so it runs the same in tests, in the
 // local test page, and in the real extension.
+import { MODEL_MAX_CHARS } from "../shared/ner";
 import {
   MAX_EVENTS_PER_BATCH,
   PlaceholderVault,
@@ -23,6 +24,7 @@ import {
   type Stats,
   type Status,
 } from "../shared/protocol";
+import type { ModelClient } from "../shared/model-client";
 
 export interface KV {
   get<T>(key: string): Promise<T | undefined>;
@@ -43,6 +45,8 @@ export interface Deps {
   managed?: () => Promise<Partial<Config>>;
   /** Development builds also protect localhost, for the test page. */
   devSites?: string[];
+  /** The on device name model (absent in tests). */
+  model?: ModelClient;
 }
 
 /** Queued events beyond this are dropped, oldest first (e.g. after weeks offline). */
@@ -257,6 +261,13 @@ export function createBackground(deps: Deps) {
         return (await syncPolicy()) as Out;
       case "getPolicy":
         return (await getPolicy()) as Out;
+      case "names": {
+        if (!deps.model || typeof req.text !== "string") return { spans: null, error: "No name model in this build." } as Out;
+        const res = await deps.model.names(req.text.slice(0, MODEL_MAX_CHARS)).catch((err: unknown) => ({ ok: false, error: String(err) }) as const);
+        return (res.ok ? { spans: res.spans ?? [], ms: res.ms } : { spans: null, error: res.error }) as Out;
+      }
+      case "warmup":
+        return ((await deps.model?.warmup().catch((err: unknown) => ({ ok: false, error: String(err) }))) ?? { ok: false, error: "No name model in this build." }) as Out;
       default:
         throw new Error("Unknown request");
     }

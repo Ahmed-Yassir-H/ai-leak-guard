@@ -186,6 +186,12 @@ describe("speed", () => {
       "@".repeat(50_000) + "x.".repeat(50_000),
       join("-----BEGIN ", "RSA PRIVATE KEY----- ").repeat(5_000),
       Array.from({ length: 20_000 }, (_, i) => `const v${i} = f(${i});`).join("\n"),
+      // Name rules: long runs of capitalized words, names, titles, Arabic, and a huge CSV.
+      "Jane Cooper Smith ".repeat(30_000),
+      "Abc ".repeat(100_000),
+      "Mr Holt O'Neil McDonald bin Salman ".repeat(10_000),
+      "السيد أحمد علي محمد ".repeat(20_000),
+      "name,email\n" + "Jane Cooper,jane@x.test\n".repeat(20_000),
     ];
     const started = performance.now();
     for (const c of chunks) scan(c, { customTerms: [{ term: "Acme", label: "CUSTOMER" }] });

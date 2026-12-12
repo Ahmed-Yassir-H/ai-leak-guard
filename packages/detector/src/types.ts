@@ -13,6 +13,7 @@ export const DETECTOR_IDS = [
   "password",
   "connection_string",
   "secret_file",
+  "person_name",
   "email",
   "phone",
   "national_id",
@@ -68,6 +69,8 @@ export interface Policy {
   allowlist: string[];
   /** If set, only code containing one of these markers counts (e.g. "@acme/", "com.acme."). */
   codeMarkers: string[];
+  /** Also run the on device model that finds names the rules miss (bundled with the extension, nothing is downloaded). */
+  nameModel: boolean;
   /** Pastes with fewer non-empty lines than this are never treated as source code. */
   minCodeLines: number;
   /** "scan" reads text files before upload; "block" stops every upload; "allow" skips checks. */

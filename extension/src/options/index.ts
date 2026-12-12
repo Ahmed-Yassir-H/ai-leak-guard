@@ -1,5 +1,6 @@
-import { PlaceholderVault, evaluate, redact, type Policy } from "@aileakguard/detector";
+import { PlaceholderVault, evaluate, redact, type Finding, type Policy } from "@aileakguard/detector";
 import { ask, messageOf } from "../shared/ask";
+import { mayContainNames, spansToFindings } from "../shared/ner";
 import type { Config } from "../shared/protocol";
 
 const $ = <T extends HTMLElement = HTMLElement>(id: string) => document.getElementById(id) as T;
@@ -113,7 +114,7 @@ function example() {
   const key = ["sk", "live", "51Hx9Qm7Ra2Lk8Pz4Vt6Wn3Yb"].join("_");
   return [
     "Can you write a polite reply to Jane Cooper (jane.cooper@northwind-traders.com, +44 20 7946 0958)?",
-    `Her card ${card} was charged twice for order 88213.`,
+    `Her card ${card} was charged twice for order 88213. Satya from their finance team called about it too.`,
     "",
     "Also, why does this fail?",
     `STRIPE_KEY=${key}`,
@@ -121,10 +122,10 @@ function example() {
   ].join("\n");
 }
 
-function renderTest() {
+function renderTest(model: Finding[] = []) {
   if (!policy) return;
   const text = $<HTMLTextAreaElement>("sample").value;
-  const ev = evaluate(text, policy);
+  const ev = evaluate(text, policy, { modelFindings: model });
   const marked = $("marked");
   marked.replaceChildren();
   let cursor = 0;
@@ -144,10 +145,27 @@ function renderTest() {
   $("decision").textContent = text.trim() ? `${actions[ev.decision]}${code ? ` (${code.detail})` : ""}` : "";
 }
 
-$("sample").addEventListener("input", renderTest);
+// Rules show at once; names from the on device model are added a moment later.
+let modelTimer: ReturnType<typeof setTimeout> | undefined;
+function update() {
+  renderTest();
+  clearTimeout(modelTimer);
+  const text = $<HTMLTextAreaElement>("sample").value;
+  if (!policy?.nameModel || !mayContainNames(text)) return;
+  modelTimer = setTimeout(async () => {
+    try {
+      const res = await ask({ type: "names", text });
+      if (res.spans && $<HTMLTextAreaElement>("sample").value === text) renderTest(spansToFindings(text, res.spans));
+    } catch {
+      // the rules result stays on screen
+    }
+  }, 250);
+}
+
+$("sample").addEventListener("input", update);
 $("example-btn").addEventListener("click", () => {
   $<HTMLTextAreaElement>("sample").value = example();
-  renderTest();
+  update();
 });
 
 void refreshState();

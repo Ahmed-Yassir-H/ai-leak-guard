@@ -1,4 +1,5 @@
 // The background service worker: wires the chrome.* APIs to the logic in core.ts.
+import type { ModelClient } from "../shared/model-client";
 import { isAllowedRequest, type Config, type Request } from "../shared/protocol";
 import { createBackground, type KV } from "./core";
 
@@ -10,7 +11,33 @@ const area = (a: chrome.storage.StorageArea): KV => ({
   remove: (key) => a.remove(key),
 });
 
+// The name model runs in a Web Worker inside an offscreen document (service
+// workers can't start workers). The document is created on first use and kept.
+let creating: Promise<void> | null = null;
+async function ensureOffscreen() {
+  if (await chrome.offscreen.hasDocument()) return;
+  creating ??= chrome.offscreen
+    .createDocument({
+      url: "offscreen.html",
+      reasons: [chrome.offscreen.Reason.WORKERS],
+      justification: "Runs the on device name detection model in a Web Worker.",
+    })
+    .finally(() => {
+      creating = null;
+    });
+  await creating;
+}
+const askOffscreen = async <T>(message: object): Promise<T> => {
+  await ensureOffscreen();
+  return chrome.runtime.sendMessage({ target: "offscreen", ...message }) as Promise<T>;
+};
+const model: ModelClient = {
+  warmup: () => askOffscreen({ type: "warmup" }),
+  names: (text) => askOffscreen({ type: "names", text }),
+};
+
 const bg = createBackground({
+  model,
   local: area(chrome.storage.local),
   session: area(chrome.storage.session),
   fetch: (input, init) => fetch(input, init),

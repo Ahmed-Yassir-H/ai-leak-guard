@@ -1,6 +1,7 @@
 // Messages between the content script (runs inside the AI site's tab) and the
 // background service worker (one per browser, owns storage and the network).
 import type { Channel, Decision, DetectorId, EventKind, Finding, Outcome, Policy } from "@aileakguard/detector";
+import type { Span } from "./ner";
 
 export interface Config {
   /** e.g. https://leakguard.acme.com. Empty = standalone mode (no reporting, default policy). */
@@ -62,7 +63,9 @@ export type Request =
   | { type: "connect"; config: Config }
   | { type: "disconnect" }
   | { type: "sync" }
-  | { type: "getPolicy" };
+  | { type: "getPolicy" }
+  | { type: "names"; text: string }
+  | { type: "warmup" };
 
 export interface ResponseMap {
   redact: { text: string; replaced: number };
@@ -73,10 +76,13 @@ export interface ResponseMap {
   disconnect: { ok: true };
   sync: { ok: boolean; error?: string };
   getPolicy: Policy;
+  /** spans is null when the model isn't available (the rules still apply). */
+  names: { spans: Span[] | null; ms?: number; error?: string };
+  warmup: { ok: boolean; ms?: number; error?: string };
 }
 
 /** Requests a web page's content script may make. */
-export const CONTENT_SCRIPT_REQUESTS: ReadonlySet<string> = new Set<Request["type"]>(["redact", "event", "visit", "getPolicy"]);
+export const CONTENT_SCRIPT_REQUESTS: ReadonlySet<string> = new Set<Request["type"]>(["redact", "event", "visit", "getPolicy", "names", "warmup"]);
 
 /**
  * Who may ask what. The extension's own pages (popup, settings) may make any

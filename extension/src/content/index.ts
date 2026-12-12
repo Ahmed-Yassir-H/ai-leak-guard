@@ -1,9 +1,11 @@
 // Runs in every tab of a supported AI site, from the moment the page starts.
 import { PlaceholderVault, defaultPolicy, isProtectedSite, normalizePolicy, type Policy } from "@aileakguard/detector";
 import { ask } from "../shared/ask";
+import { spansToFindings } from "../shared/ner";
 import { STORAGE } from "../shared/protocol";
 import { installGuard } from "./guard";
 import { startRestorer } from "./restore";
+import { REFRESH_MESSAGE, extensionGone, notify } from "./ui";
 
 declare const __DEV__: boolean;
 
@@ -18,11 +20,31 @@ let vault: PlaceholderVault | null = null;
 let restorer: ReturnType<typeof startRestorer> | null = null;
 let started = false;
 
-const send = ask;
+// After the extension is reloaded or updated, this script is cut off from it until
+// the page is refreshed. Say so once, instead of quietly checking with the rules alone.
+let staleNoticeShown = false;
+const send: typeof ask = async (req) => {
+  try {
+    return await ask(req);
+  } catch (err) {
+    if (extensionGone() && !staleNoticeShown) {
+      staleNoticeShown = true;
+      notify(REFRESH_MESSAGE, { seconds: 20 });
+    }
+    throw err;
+  }
+};
 
 const active = () => isProtectedSite(host, policy.sites);
 
-installGuard({ host, policy: () => policy, active, send });
+/** Names from the on device model, or null if it doesn't answer within `timeoutMs`. */
+async function names(text: string, timeoutMs: number) {
+  const timeout = new Promise<null>((resolve) => setTimeout(() => resolve(null), timeoutMs));
+  const res = await Promise.race([send({ type: "names", text }), timeout]);
+  return res?.spans ? spansToFindings(text, res.spans) : null;
+}
+
+installGuard({ host, policy: () => policy, active, send, names });
 
 async function loadVault() {
   try {
