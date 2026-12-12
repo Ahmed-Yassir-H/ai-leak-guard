@@ -1,0 +1,12 @@
+# Documents and images are binary: git must never change their line endings.
+# (A PDF records the byte position of each part, so converting LF to CRLF
+# on checkout would break the sample PDFs used by the tests.)
+*.pdf   binary
+*.docx  binary
+*.xlsx  binary
+*.pptx  binary
+*.png   binary
+*.jpg   binary
+*.ico   binary
+*.wasm  binary
+*.onnx  binary
