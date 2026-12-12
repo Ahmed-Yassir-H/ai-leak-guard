@@ -22,19 +22,19 @@ export async function signIn(db: Db, input: { email: string; password: string; i
   const email = input.email.trim().toLowerCase();
   if (!email || !input.password || input.password.length > 200) throw new AuthError(WRONG);
 
-  const perIp = rateLimit(`login-ip:${input.ip}`, 20, 15 * 60_000);
+  const perIp = await rateLimit(`login-ip:${input.ip}`, 20, 15 * 60_000, db);
   if (!perIp.ok) throw new AuthError("Too many sign in attempts. Try again later.", perIp.retryAfterSeconds);
-  const backoff = checkLoginBackoff(email);
+  const backoff = await checkLoginBackoff(db, email);
   if (!backoff.ok) throw new AuthError(`Too many wrong passwords for this account. Try again in ${backoff.retryAfterSeconds} seconds.`, backoff.retryAfterSeconds);
 
   const [admin] = await db.query<{ id: string; password_hash: string }>("SELECT id, password_hash FROM admins WHERE email = $1", [email]);
   // Always run one real password check, so the response time doesn't reveal whether the email exists.
   const ok = await verifyPassword(input.password, admin?.password_hash ?? (await timingDummyHash()));
   if (!admin || !ok) {
-    recordLoginFailure(email);
+    await recordLoginFailure(db, email);
     throw new AuthError(WRONG);
   }
-  clearLoginFailures(email);
+  await clearLoginFailures(db, email);
   if (needsRehash(admin.password_hash)) {
     await db.query("UPDATE admins SET password_hash = $1 WHERE id = $2", [await hashPassword(input.password), admin.id]);
   }

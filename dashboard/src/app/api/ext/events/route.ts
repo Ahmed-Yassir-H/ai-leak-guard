@@ -11,7 +11,7 @@ import { clientIp, rateLimit } from "@/lib/security/rate-limit";
 const MAX_BODY = 64 * 1024;
 
 export async function POST(request: Request) {
-  const ipLimit = rateLimit(`events-ip:${clientIp(request.headers)}`, 600, 60_000);
+  const ipLimit = await rateLimit(`events-ip:${clientIp(request.headers)}`, 600, 60_000);
   if (!ipLimit.ok) return json({ error: "Too many requests." }, 429, { "Retry-After": String(ipLimit.retryAfterSeconds) });
 
   const db = await getDb();
@@ -31,7 +31,7 @@ export async function POST(request: Request) {
   // The error says which field is wrong, never echoes values back.
   if (!parsed.success) return json({ error: "Invalid batch.", fields: parsed.error.issues.slice(0, 5).map((i) => i.path.join(".")) }, 422);
 
-  const perBrowser = rateLimit(`events-install:${parsed.data.installId}`, 120, 60_000);
+  const perBrowser = await rateLimit(`events-install:${parsed.data.installId}`, 120, 60_000);
   if (!perBrowser.ok) return json({ error: "Too many requests." }, 429, { "Retry-After": String(perBrowser.retryAfterSeconds) });
 
   await storeBatch(db, parsed.data);

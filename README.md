@@ -71,7 +71,7 @@ False alarms are the reason staff switch tools like this off, so the design lean
 
 * **Reports can't carry text.** The events API uses a strict schema: every field is an enum, number, uuid or hostname, and unknown fields are rejected. The database has no column that could hold prompt content.
 * **Enrollment key, not cookies, for the extension API.** That is why it can allow any origin safely. The key can only read the policy and send reports; admins can replace it at any time.
-* **Admin accounts:** scrypt password hashes, sessions stored as SHA256 hashes of random tokens, per IP rate limits and per account login backoff, a setup token required to create the first admin in production.
+* **Admin accounts:** scrypt password hashes, sessions stored as SHA256 hashes of random tokens, per IP rate limits and per account login backoff kept in the database (so every server instance shares the count, and keys are HMAC hashes rather than raw IPs or emails), a setup token required to create the first admin in production.
 * **Pages:** a fresh Content Security Policy nonce per request, `frame-ancestors 'none'`, and no third party scripts.
 * **Model inside the browser:** a 29 MB open source model ([bert small PII detection](https://huggingface.co/onnx-community/bert-small-pii-detection-ONNX), Apache 2.0) ships inside the extension with its WebAssembly runtime. It runs in a Web Worker in a hidden extension page. Nothing is downloaded at runtime and no text leaves the browser; the build pins the model version and checks its SHA256.
 * **Documents read inside the browser:** Word, Excel and PowerPoint files are unpacked with the browser's own decompression, no library involved. PDFs are read with Mozilla's [PDF.js](https://mozilla.github.io/pdf.js/) (Apache 2.0) in the hidden extension page, so the AI sites never load it. A file's kind is decided from its first bytes, not its name, so a renamed document is still read.
@@ -84,7 +84,7 @@ Needs Node 22.
 
 ```bash
 npm install
-npm test                      # 182 tests: detector, model output mapping, document readers, extension background, dashboard on an in memory Postgres
+npm test                      # 188 tests: detector, model output mapping, document readers, extension background, dashboard on PGlite and through the real pg driver
 npm run build:extension -- --dev
 ```
 
@@ -103,13 +103,27 @@ node dashboard/scripts/demo-events.mjs --url http://localhost:3000 --key <enroll
 
 The dashboard keeps its data in a real PostgreSQL that runs inside the Node process ([PGlite](https://pglite.dev)), so there is nothing else to install. The demo script sends 30 days of made up reports through the real API and refuses any address other than localhost.
 
+## Deploy the dashboard
+
+The same code runs on a hosted Postgres when `DATABASE_URL` is set. The steps below use [Neon](https://neon.tech) and [Vercel](https://vercel.com), both with free plans.
+
+1. **Database:** create a Neon project and copy its **pooled** connection string (the host name contains `pooler`).
+2. **Vercel project:** import this repository, set **Root Directory** to `dashboard`, and keep the framework as Next.js. `dashboard/vercel.json` sets the build command to `npm run build:vercel`, which brings the database schema up to date before building.
+3. **Environment variables** (Production): `DATABASE_URL` (the Neon string), `AUTH_SECRET` (any long random value), and `SETUP_TOKEN` (another random value, needed once to create the first admin).
+4. **Deploy**, open the site, and create the first admin on the setup page with the setup token.
+5. **Connect the extension:** in its settings, enter the site's address and the enrollment key from the Connect browsers page.
+
+To update the schema by hand: `DATABASE_URL=... npm run db:migrate -w dashboard` (add `-- --status` to only list what is missing). Migrations only add tables, columns and indexes, and two runs at once are safe. The dashboard refuses to start on a database that is behind, with a message saying which migrations are missing.
+
+Every push runs the type checks, all tests and both builds on GitHub Actions (`.github/workflows/ci.yml`).
+
 ## Project structure
 
 ```
 packages/detector/   Detection engine, policy and placeholders. No dependencies; shared by both apps.
 extension/           Manifest V3 extension: content script, background worker, popup, settings page.
   dev/               Fake AI chat page and a stand in for the chrome APIs, for local testing.
-dashboard/           Next.js 16 dashboard: API for the extension, admin pages, PGlite database.
+dashboard/           Next.js 16 dashboard: API for the extension, admin pages. PGlite locally, any Postgres (Neon) when deployed.
 ```
 
 ## Roadmap
@@ -121,7 +135,7 @@ dashboard/           Next.js 16 dashboard: API for the extension, admin pages, P
 * [x] People's names: rules plus a small open source model running in the browser
 * [x] Street addresses: rules for English, Malay, European and Arabic formats, plus the browser model
 * [x] Read PDF, Word, Excel and PowerPoint uploads before they leave
-* [ ] Hosted database (Neon) and deployment; durable rate limits across server instances
+* [x] Hosted database (Neon), Vercel deploy guide, rate limits shared across server instances, CI on every push
 * [ ] Chrome Web Store and Microsoft Edge store listing
 * [ ] Customer names shipped to browsers as salted hashes instead of plain text
 * [ ] Admin two step login and several admins per company

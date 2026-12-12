@@ -6,13 +6,17 @@
   "scripts": {
     "dev": "next dev",
     "build": "next build",
+    "build:vercel": "node scripts/migrate.mjs && next build",
     "start": "next start",
+    "db:migrate": "node scripts/migrate.mjs",
     "typecheck": "next typegen && tsc --noEmit"
   },
   "dependencies": {
     "@aileakguard/detector": "*",
     "@electric-sql/pglite": "^0.5.17",
+    "@vercel/functions": "^4.0.0",
     "next": "^16.5.1",
+    "pg": "^8.23.1",
     "react": "^19.3.1",
     "react-dom": "^19.3.1",
     "server-only": "^0.0.1",
@@ -21,8 +25,10 @@
   "devDependencies": {
     "@tailwindcss/turbopack": "^4.3.3",
     "@types/node": "^22.20.8",
+    "@types/pg": "^8.23.1",
     "@types/react": "^19.3.3",
     "@types/react-dom": "^19.3.0",
-    "tailwindcss": "^4.3.3"
+    "tailwindcss": "^4.3.3",
+    "esbuild": "^0.28.2"
   }
 }

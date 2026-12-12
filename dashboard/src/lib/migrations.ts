@@ -64,4 +64,18 @@ CREATE INDEX events_occurred_idx ON events (occurred_at DESC);
 CREATE INDEX events_kind_occurred_idx ON events (kind, occurred_at DESC);
 `,
   },
+  {
+    // Rate limits shared by every server instance (sign in, first admin setup).
+    // Keys are HMAC hashes: no raw IP address or email is stored.
+    version: 2,
+    sql: `
+CREATE TABLE rate_limits (
+  key text PRIMARY KEY CHECK (char_length(key) <= 80),
+  hits integer NOT NULL CHECK (hits >= 0),
+  reset_at timestamptz NOT NULL,
+  updated_at timestamptz NOT NULL DEFAULT now()
+);
+CREATE INDEX rate_limits_reset_idx ON rate_limits (reset_at);
+`,
+  },
 ];

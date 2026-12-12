@@ -19,14 +19,14 @@ const field = (form: FormData, name: string) => {
 };
 
 export async function setupAction(_prev: FormState, form: FormData): Promise<FormState> {
-  const limit = rateLimit(`setup-ip:${clientIp(await headers())}`, 10, 15 * 60_000);
+  const db = await getDb();
+  const limit = await rateLimit(`setup-ip:${clientIp(await headers())}`, 10, 15 * 60_000, db);
   if (!limit.ok) return { error: "Too many attempts. Try again later." };
   if (isProduction) {
     const expected = setupToken();
     if (!expected) return { error: "Set SETUP_TOKEN on the server first, then enter it here." };
     if (field(form, "setupToken") !== expected) return { error: "The setup token is not correct." };
   }
-  const db = await getDb();
   try {
     const adminId = await setUpOrganization(db, { orgName: field(form, "orgName"), email: field(form, "email"), password: field(form, "password") });
     const { token, expiresAt } = await createSession(db, adminId);

@@ -1,0 +1,53 @@
+# Runs on every push and pull request: type checks, all tests, and both builds.
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+
+      - run: npm ci
+
+      # The name model (29 MB, pinned version, checksum checked) is downloaded
+      # once and cached; the key changes when fetch-model.mjs pins a new version.
+      - name: Cache the on device model
+        uses: actions/cache@v4
+        with:
+          path: extension/models
+          key: model-${{ hashFiles('extension/scripts/fetch-model.mjs') }}
+
+      - name: Download the model if it isn't cached
+        run: node extension/scripts/fetch-model.mjs
+
+      - name: Type check (detector, extension, dashboard)
+        run: |
+          npm run typecheck
+          npm run typecheck -w dashboard
+
+      - name: Tests
+        run: npm test
+
+      - name: Build the extension
+        run: npm run build:extension
+
+      - name: Build the dashboard
+        run: npm run build -w dashboard
