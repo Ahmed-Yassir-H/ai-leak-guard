@@ -1,7 +1,7 @@
 import { existsSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { describe, expect, it } from "vitest";
-import { alignEntities, chunkText, cleanSpans, fold, mayContainNames, spansToFindings } from "../src/shared/ner";
+import { alignEntities, chunkText, cleanSpans, fold, mayNeedModel, spansToFindings } from "../src/shared/ner";
 
 const values = (text: string, spans: Array<{ start: number; end: number }>) => spans.map((s) => text.slice(s.start, s.end));
 
@@ -49,10 +49,10 @@ describe("mapping model output back onto the text", () => {
   });
 
   it("only asks the model when a name is plausible", () => {
-    expect(mayContainNames("ask omar about the invoice")).toBe(false);
-    expect(mayContainNames("The build is green.")).toBe(false);
-    expect(mayContainNames("please ask Omar about it")).toBe(true);
-    expect(mayContainNames("Omar called.")).toBe(true);
+    expect(mayNeedModel("ask omar about the invoice")).toBe(false);
+    expect(mayNeedModel("The build is green.")).toBe(false);
+    expect(mayNeedModel("please ask Omar about it")).toBe(true);
+    expect(mayNeedModel("Omar called.")).toBe(true);
   });
 });
 
@@ -70,5 +70,46 @@ describe.skipIf(!haveModel)("the real model, end to end", () => {
     const out = (await ner(text, { aggregation_strategy: "simple" })) as Array<{ entity_group: string; score: number; word: string }>;
     const spans = cleanSpans(text, alignEntities(text, out));
     expect(values(text, spans)).toEqual(["Omar", "Siti Aminah"]);
+
+    // Addresses: kept with their house number and postcode; a city alone is dropped.
+    const place = "Deliver to 45 Lorong Hang Jebat, Melaka 75200 by Friday. We also have an office in London.";
+    const raw = (await ner(place, { aggregation_strategy: "simple" })) as Array<{ entity_group: string; score: number; word: string }>;
+    const found = spansToFindings(place, cleanSpans(place, alignEntities(place, raw)));
+    expect(found.map((f) => [f.label, f.value])).toEqual([["ADDRESS", "45 Lorong Hang Jebat, Melaka 75200"]]);
   }, 60_000);
+});
+
+describe("places from the model", () => {
+  const place = (text: string, part: string, score = 0.9) => {
+    const start = text.indexOf(part);
+    return { start, end: start + part.length, score, kind: "place" as const };
+  };
+
+  it("joins the parts of an address and takes the house number before it", () => {
+    const text = "Customer address: No. 12, Jalan Bukit Bintang, 55100 Kuala Lumpur.";
+    const spans = cleanSpans(text, [place(text, "Jalan Bukit Bintang"), place(text, "55100 Kuala Lumpur")]);
+    expect(spansToFindings(text, spans).map((f) => f.value)).toEqual(["No. 12, Jalan Bukit Bintang, 55100 Kuala Lumpur"]);
+  });
+
+  it("takes the house number and street words the model left out", () => {
+    const text = "She moved to 88 Ocean Breeze Vista, Penang 10450 last year.";
+    const spans = cleanSpans(text, [place(text, "Breeze Vista, Penang 10450")]);
+    expect(spansToFindings(text, spans).map((f) => f.value)).toEqual(["88 Ocean Breeze Vista, Penang 10450"]);
+  });
+
+  it("drops places without a number (cities, countries, a street name alone)", () => {
+    const text = "We met in London, then walked down Baker Street.";
+    const spans = cleanSpans(text, [place(text, "London"), place(text, "Baker Street")]);
+    expect(spansToFindings(text, spans)).toEqual([]);
+  });
+
+  it("keeps names and places apart", () => {
+    const text = "Jane Cooper, 221B Baker Street";
+    const name = { start: 0, end: 11, score: 0.99 };
+    const spans = cleanSpans(text, [name, place(text, "221B Baker Street")]);
+    expect(spansToFindings(text, spans).map((f) => [f.label, f.value])).toEqual([
+      ["NAME", "Jane Cooper"],
+      ["ADDRESS", "221B Baker Street"],
+    ]);
+  });
 });

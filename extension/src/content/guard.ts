@@ -11,7 +11,7 @@
 // event, nothing is pasted or uploaded.
 //
 // The on device name model is asynchronous, so it is asked only when the text
-// plausibly holds a name (mayContainNames). A paste is held while it runs and
+// plausibly holds a name (mayNeedModel). A paste is held while it runs and
 // replayed untouched if nothing is found; a typed message is checked while the
 // employee pauses, so pressing Enter usually needs no wait. If the model is
 // slow or unavailable, the rules alone decide (names are lower risk than keys).
@@ -26,7 +26,7 @@ import {
   type Finding,
   type Policy,
 } from "@aileakguard/detector";
-import { mayContainNames } from "../shared/ner";
+import { mayNeedModel } from "../shared/ner";
 import type { EventInput, Request, ResponseMap } from "../shared/protocol";
 import { editorFrom, getText, insertText, replaceAll, restoreSelection, saveSelection, type Editor } from "./editor";
 import { REFRESH_MESSAGE, askUser, extensionGone, isOurUi, notify, type Channel } from "./ui";
@@ -68,7 +68,7 @@ export function installGuard(ctx: GuardContext) {
   const namesCache = new Map<string, Finding[]>();
   let warmedUp = false;
 
-  const wantsModel = (text: string) => Boolean(ctx.names && ctx.policy().nameModel && mayContainNames(text));
+  const wantsModel = (text: string) => Boolean(ctx.names && ctx.policy().nameModel && mayNeedModel(text));
 
   async function modelNames(text: string, timeoutMs: number): Promise<Finding[]> {
     if (!wantsModel(text)) return [];

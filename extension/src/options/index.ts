@@ -1,6 +1,6 @@
 import { PlaceholderVault, evaluate, redact, type Finding, type Policy } from "@aileakguard/detector";
 import { ask, messageOf } from "../shared/ask";
-import { mayContainNames, spansToFindings } from "../shared/ner";
+import { mayNeedModel, spansToFindings } from "../shared/ner";
 import type { Config } from "../shared/protocol";
 
 const $ = <T extends HTMLElement = HTMLElement>(id: string) => document.getElementById(id) as T;
@@ -115,6 +115,7 @@ function example() {
   return [
     "Can you write a polite reply to Jane Cooper (jane.cooper@northwind-traders.com, +44 20 7946 0958)?",
     `Her card ${card} was charged twice for order 88213. Satya from their finance team called about it too.`,
+    "The refund cheque should go to 221B Baker Street, London NW1 6XE.",
     "",
     "Also, why does this fail?",
     `STRIPE_KEY=${key}`,
@@ -151,7 +152,7 @@ function update() {
   renderTest();
   clearTimeout(modelTimer);
   const text = $<HTMLTextAreaElement>("sample").value;
-  if (!policy?.nameModel || !mayContainNames(text)) return;
+  if (!policy?.nameModel || !mayNeedModel(text)) return;
   modelTimer = setTimeout(async () => {
     try {
       const res = await ask({ type: "names", text });

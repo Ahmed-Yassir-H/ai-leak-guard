@@ -192,6 +192,13 @@ describe("speed", () => {
       "Mr Holt O'Neil McDonald bin Salman ".repeat(10_000),
       "السيد أحمد علي محمد ".repeat(20_000),
       "name,email\n" + "Jane Cooper,jane@x.test\n".repeat(20_000),
+      // Address rules: numbers before long capitalized runs, endless city lists, street words.
+      "12 Baker Hill Green Park Lane, London, Leeds, York, Bath ".repeat(10_000),
+      "1 A B C D E F G H ".repeat(20_000),
+      "No. 12, Jalan 3/4 SS 2/24 ".repeat(15_000),
+      "address: ".repeat(30_000) + "5 Main",
+      "شارع الملك فهد 1234، ".repeat(15_000),
+      "Hauptstraße 5 ".repeat(30_000),
     ];
     const started = performance.now();
     for (const c of chunks) scan(c, { customTerms: [{ term: "Acme", label: "CUSTOMER" }] });

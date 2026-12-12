@@ -14,6 +14,7 @@ export const DETECTOR_IDS = [
   "connection_string",
   "secret_file",
   "person_name",
+  "street_address",
   "email",
   "phone",
   "national_id",

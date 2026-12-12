@@ -1,4 +1,5 @@
 import { detectSourceCode } from "./detectors/code";
+import { detectAddresses } from "./detectors/addresses";
 import { detectCustomTerms } from "./detectors/custom";
 import { detectCards, detectIbans } from "./detectors/financial";
 import { detectNames } from "./detectors/names";
@@ -14,7 +15,7 @@ export interface ScanRunOptions extends ScanOptions {
   minConfidence?: number;
   /** Detectors switched off by policy. */
   disabled?: ReadonlySet<DetectorId>;
-  /** Findings in this same text from elsewhere (the name model), merged before overlaps are resolved. */
+  /** Findings in this same text from elsewhere (the on device model), merged before overlaps are resolved. */
   extra?: Finding[];
 }
 
@@ -42,6 +43,7 @@ export function scan(text: string, opts: ScanRunOptions = {}): Finding[] {
     ...(on("iban") ? detectIbans(input) : []),
     ...(on("custom_term") ? detectCustomTerms(input, opts.customTerms) : []),
     ...(on("person_name") ? detectNames(input) : []),
+    ...(on("street_address") ? detectAddresses(input) : []),
     ...(opts.extra ?? []).filter((f) => f.end <= input.length),
   ];
 

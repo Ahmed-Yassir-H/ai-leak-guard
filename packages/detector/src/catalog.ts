@@ -81,6 +81,15 @@ export const DETECTORS: Record<DetectorId, DetectorInfo> = {
     redactable: true,
     defaultAction: "redact",
   },
+  street_address: {
+    id: "street_address",
+    name: "Street addresses",
+    category: "personal",
+    description: "A house number with a street (Baker Street, Jalan Bukit Bintang, rue de Rivoli, Arabic street names), PO boxes, and the city and postcode after them. A street name on its own isn't flagged.",
+    label: "ADDRESS",
+    redactable: true,
+    defaultAction: "redact",
+  },
   email: {
     id: "email",
     name: "Email addresses",

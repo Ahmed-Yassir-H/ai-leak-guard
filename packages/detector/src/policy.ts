@@ -13,6 +13,7 @@ export const AI_SITES: Record<string, string> = {
   "notebooklm.google.com": "NotebookLM",
   "copilot.microsoft.com": "Microsoft Copilot",
   "m365.cloud.microsoft": "Microsoft 365 Copilot",
+  "copilot.cloud.microsoft": "Microsoft 365 Copilot",
   "perplexity.ai": "Perplexity",
   "chat.deepseek.com": "DeepSeek",
   "chat.mistral.ai": "Mistral Le Chat",
