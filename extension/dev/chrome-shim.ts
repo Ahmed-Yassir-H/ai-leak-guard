@@ -2,7 +2,13 @@
 // logic can run inside an ordinary web page (dev/test-chat.html). Only for
 // local testing: the shipped extension never includes this file.
 import { createBackground, type KV } from "../src/background/core";
+import { GlobalWorkerOptions, getDocument } from "pdfjs-dist";
+import { readPdf } from "../src/offscreen/pdf";
+import { fromBase64 } from "../src/shared/base64";
 import { createModelClient } from "../src/shared/model-client";
+
+// PDF.js's worker from the built extension, as the offscreen page uses it.
+GlobalWorkerOptions.workerSrc = new URL("/dist/pdf.worker.min.mjs", location.href).href;
 
 type Listener = (changes: Record<string, { oldValue?: unknown; newValue?: unknown }>, area: string) => void;
 const listeners: Listener[] = [];
@@ -41,6 +47,7 @@ export const background = createBackground({
   devSites: ["localhost", "127.0.0.1"],
   // The real model worker from the built extension, served by dev/serve.mjs under /dist/.
   model: createModelClient(new URL("/dist/ner-worker.js", location.href).href),
+  pdfText: (data) => readPdf({ getDocument }, fromBase64(data)),
 });
 
 const asGetter = (area: KV) => async (key: string | null) => {

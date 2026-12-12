@@ -21,6 +21,8 @@ describe("street addresses", () => {
     ["Unit 3, 25 King St\nSydney NSW 2000", "Unit 3, 25 King St\nSydney NSW 2000"],
     ["Ship to 9 Willow Way, Leeds LS1 4AP", "9 Willow Way, Leeds LS1 4AP"],
     ["العنوان: شارع الملك فهد 1234، الرياض 12345", "شارع الملك فهد 1234، الرياض 12345"],
+    ["Bill to: Mr Omar Haddad\nNo. 12, Jalan Bukit Bintang, 55100 Kuala Lumpur\nPaid with card", "No. 12, Jalan Bukit Bintang, 55100 Kuala Lumpur"],
+    ["Ship to 9 Willow Way, Leeds\nThanks a lot", "9 Willow Way, Leeds"],
   ])("finds %j", (text, address) => {
     expect(found(text)).toEqual([address]);
   });

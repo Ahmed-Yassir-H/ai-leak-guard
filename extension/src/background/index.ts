@@ -12,7 +12,8 @@ const area = (a: chrome.storage.StorageArea): KV => ({
 });
 
 // The name model runs in a Web Worker inside an offscreen document (service
-// workers can't start workers). The document is created on first use and kept.
+// workers can't start workers), and PDFs are read there with PDF.js. The
+// document is created on first use and kept.
 let creating: Promise<void> | null = null;
 async function ensureOffscreen() {
   if (await chrome.offscreen.hasDocument()) return;
@@ -20,7 +21,7 @@ async function ensureOffscreen() {
     .createDocument({
       url: "offscreen.html",
       reasons: [chrome.offscreen.Reason.WORKERS],
-      justification: "Runs the on device name detection model in a Web Worker.",
+      justification: "Runs the on device name detection model in a Web Worker and reads PDFs before upload.",
     })
     .finally(() => {
       creating = null;
@@ -38,6 +39,7 @@ const model: ModelClient = {
 
 const bg = createBackground({
   model,
+  pdfText: (data) => askOffscreen({ type: "pdfText", data }),
   local: area(chrome.storage.local),
   session: area(chrome.storage.session),
   fetch: (input, init) => fetch(input, init),

@@ -19,6 +19,7 @@ import {
   normalizeDashboardUrl,
   type Config,
   type EventInput,
+  type PdfText,
   type Request,
   type ResponseMap,
   type Stats,
@@ -47,6 +48,8 @@ export interface Deps {
   devSites?: string[];
   /** The on device name model (absent in tests). */
   model?: ModelClient;
+  /** Reads a PDF (base64) in the offscreen page. */
+  pdfText?: (data: string) => Promise<PdfText>;
 }
 
 /** Queued events beyond this are dropped, oldest first (e.g. after weeks offline). */
@@ -266,6 +269,9 @@ export function createBackground(deps: Deps) {
         const res = await deps.model.names(req.text.slice(0, MODEL_MAX_CHARS)).catch((err: unknown) => ({ ok: false, error: String(err) }) as const);
         return (res.ok ? { spans: res.spans ?? [], ms: res.ms } : { spans: null, error: res.error }) as Out;
       }
+      case "pdfText":
+        if (!deps.pdfText || typeof req.data !== "string") return { ok: false, reason: "failed" } as Out;
+        return (await deps.pdfText(req.data).catch(() => ({ ok: false, reason: "failed" }) as const)) as Out;
       case "warmup":
         return ((await deps.model?.warmup().catch((err: unknown) => ({ ok: false, error: String(err) }))) ?? { ok: false, error: "No name model in this build." }) as Out;
       default:

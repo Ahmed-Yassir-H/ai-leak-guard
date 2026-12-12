@@ -238,7 +238,7 @@ export function PolicyEditor({ initial, falseAlarms, history }: { initial: Polic
               <div className="grid gap-2 sm:grid-cols-3">
                 {(
                   [
-                    ["scan", "Check text files", "CSV, code, logs and other text files are scanned. Secret files are caught by name."],
+                    ["scan", "Check files", "Text, CSV and code files, and the text inside PDF, Word, Excel and PowerPoint files, are scanned. Secret files are caught by name."],
                     ["allow", "Allow without checking", "Uploads are never stopped."],
                     ["block", "Block all uploads", "No file can be uploaded to an AI tool."],
                   ] as const

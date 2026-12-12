@@ -10,7 +10,8 @@
   },
   "dependencies": {
     "@aileakguard/detector": "*",
-    "@huggingface/transformers": "^4.3.2"
+    "@huggingface/transformers": "^4.3.2",
+    "pdfjs-dist": "^6.5.438"
   },
   "devDependencies": {
     "@types/chrome": "^0.3.10",

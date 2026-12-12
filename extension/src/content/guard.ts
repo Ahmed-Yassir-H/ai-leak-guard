@@ -5,7 +5,13 @@
 // stopped and handled: redacted, or shown to the employee to decide.
 //
 // Files are read asynchronously, so a file event is always held while it is
-// scanned, then handed to the site again (or not).
+// scanned, then handed to the site again (or not). Text files are read as
+// they are; PDF, Word, Excel and PowerPoint files (recognized by their first
+// bytes) have their text extracted. A document can't be edited, so when its
+// text holds something to replace, a text copy with placeholders is uploaded
+// instead. A document that can't be read (password, damage, size) is not let
+// through silently: the employee is asked, and only allowed to upload it
+// unchecked where the policy allows overriding.
 //
 // Failure mode is closed: if anything goes wrong while handling a stopped
 // event, nothing is pasted or uploaded.
@@ -26,8 +32,9 @@ import {
   type Finding,
   type Policy,
 } from "@aileakguard/detector";
+import { MAX_DOCUMENT_BYTES, officeText, sniffDocument, type DocumentKind } from "../shared/documents";
 import { mayNeedModel } from "../shared/ner";
-import type { EventInput, Request, ResponseMap } from "../shared/protocol";
+import type { EventInput, PdfText, Request, ResponseMap } from "../shared/protocol";
 import { editorFrom, getText, insertText, replaceAll, restoreSelection, saveSelection, type Editor } from "./editor";
 import { REFRESH_MESSAGE, askUser, extensionGone, isOurUi, notify, type Channel } from "./ui";
 
@@ -40,7 +47,20 @@ export interface GuardContext {
   send: <R extends Request>(req: R) => Promise<ResponseMap[R["type"]]>;
   /** Names found by the on device model, or null if it isn't available in time. */
   names?: (text: string, timeoutMs: number) => Promise<Finding[] | null>;
+  /** The text of a PDF, read in the extension's offscreen page. */
+  pdfText?: (bytes: Uint8Array) => Promise<PdfText>;
 }
+
+const KIND_NAMES: Record<DocumentKind, string> = { pdf: "PDF", docx: "Word", xlsx: "Excel", pptx: "PowerPoint" };
+const UNREADABLE: Record<string, string> = {
+  password: "is password protected",
+  damaged: "looks damaged",
+  large: "is too large to check",
+  failed: "couldn't be read",
+};
+
+/** "report.pdf" gives "report (text copy).txt". */
+export const textCopyName = (name: string) => `${name.replace(/\.[^./\\]+$/, "") || name} (text copy).txt`;
 
 /** How long a paste, upload or send may wait for the name model before the rules decide alone. */
 const WAIT = { paste: 3000, upload: 5000, send: 1500 };
@@ -153,17 +173,71 @@ export function installGuard(ctx: GuardContext) {
     file: File;
     text: string | null;
     ev: Evaluation;
+    /** Set for PDF and Office files: their placeholders go into a text copy. */
+    kind: DocumentKind | null;
+    /** Why a document couldn't be read (a key of UNREADABLE). */
+    unreadable?: string;
+  }
+
+  /** The text of a PDF or Office document, or why it couldn't be read. */
+  async function documentText(file: File): Promise<{ kind: DocumentKind; text: string } | { kind: DocumentKind | null; unreadable: string } | null> {
+    const head = new Uint8Array(await file.slice(0, 5).arrayBuffer());
+    const looksLikeDocument = (head[0] === 0x25 && head[1] === 0x50) || (head[0] === 0x50 && head[1] === 0x4b); // "%P" or "PK"
+    if (!looksLikeDocument) return null;
+    if (file.size > MAX_DOCUMENT_BYTES) {
+      // Only call it a document if its name says so: a big zip of photos isn't one.
+      return /\.(?:pdf|docx|xlsx|pptx)$/i.test(file.name) ? { kind: null, unreadable: "large" } : null;
+    }
+    const bytes = new Uint8Array(await file.arrayBuffer());
+    const kind = sniffDocument(bytes);
+    if (!kind) return null;
+    try {
+      if (kind !== "pdf") return { kind, text: await officeText(bytes, kind) };
+      if (!ctx.pdfText) return { kind, unreadable: "failed" };
+      const res = await ctx.pdfText(bytes);
+      return res.ok ? { kind, text: res.text } : { kind, unreadable: res.reason in UNREADABLE ? res.reason : "failed" };
+    } catch {
+      return { kind, unreadable: "failed" };
+    }
   }
 
   async function scanFile(file: File, policy: Policy): Promise<ScannedFile> {
     const named = checkFileName(file.name);
     const extra = named ? [named] : [];
-    if (isScannableTextFile(file.name, file.type) && file.size <= MAX_SCAN_BYTES) {
-      const text = await file.text();
+    const doc = await documentText(file);
+    if (doc && "unreadable" in doc) return { file, text: null, kind: doc.kind, unreadable: doc.unreadable, ev: decide(extra.filter((f) => f.confidence >= policy.minConfidence), policy) };
+    const text = doc ? doc.text : isScannableTextFile(file.name, file.type) && file.size <= MAX_SCAN_BYTES ? await file.text() : null;
+    if (text !== null) {
       const model = await modelNames(text.slice(0, 50_000), WAIT.upload);
-      return { file, text, ev: evaluate(text, policy, { fileFindings: extra, modelFindings: model }) };
+      return { file, text, kind: doc?.kind ?? null, ev: evaluate(text, policy, { fileFindings: extra, modelFindings: model }) };
     }
-    return { file, text: null, ev: decide(extra.filter((f) => f.confidence >= policy.minConfidence), policy) };
+    return { file, text: null, kind: null, ev: decide(extra.filter((f) => f.confidence >= policy.minConfidence), policy) };
+  }
+
+  /**
+   * Ask about documents that couldn't be read. Resolves true to go on (upload them unchecked),
+   * false to cancel the whole upload.
+   */
+  async function confirmUnreadable(unreadable: ScannedFile[], channel: Channel, policy: Policy): Promise<boolean> {
+    const first = unreadable[0]!;
+    const what = first.kind ? `${KIND_NAMES[first.kind]} file` : "file";
+    const message =
+      unreadable.length === 1
+        ? `"${first.file.name}" ${UNREADABLE[first.unreadable!] ?? UNREADABLE.failed}, so AI Leak Guard can't check what's inside this ${what}.`
+        : `${unreadable.length} files couldn't be read (password protected, damaged or too large), so AI Leak Guard can't check what's inside.`;
+    const choice = await askUser({
+      channel,
+      blocked: !policy.allowOverride,
+      title: "This file couldn't be checked",
+      findings: [],
+      canRedact: false,
+      allowOriginal: policy.allowOverride,
+      originalLabel: "Upload without checking",
+      message,
+    });
+    const go = choice === "original";
+    report({ channel, decision: policy.allowOverride ? "warn" : "block", outcome: go ? "sent_anyway" : policy.allowOverride ? "cancelled" : "blocked", counts: {} });
+    return go;
   }
 
   /** Scan files, then hand them (or redacted copies) to `deliver`, or call `cancel`. */
@@ -185,24 +259,37 @@ export function installGuard(ctx: GuardContext) {
         return;
       }
       const scanned = await Promise.all(files.map((f) => scanFile(f, policy)));
+      const unreadable = scanned.filter((s) => s.unreadable);
+      if (unreadable.length && !(await confirmUnreadable(unreadable, channel, policy))) return cancel();
       const all = scanned.flatMap((s) => s.ev.findings);
       const ev = decide(all, policy);
       if (ev.decision === "allow") return deliver(files);
 
+      const insideOf = (fileEv: Evaluation) => fileEv.findings.filter((f) => f.detector !== "secret_file" && DETECTORS[f.detector].redactable);
+      // Documents with something to replace are uploaded as text copies.
+      const copies = scanned.filter((s) => s.kind && s.text !== null && insideOf(s.ev).length).map((s) => s.file.name);
       const redactFiles = () =>
         Promise.all(
-          scanned.map(async ({ file, text, ev: fileEv }) => {
-            const inside = fileEv.findings.filter((f) => f.detector !== "secret_file" && DETECTORS[f.detector].redactable);
+          scanned.map(async ({ file, text, kind, ev: fileEv }) => {
+            const inside = insideOf(fileEv);
             if (text === null || !inside.length) return file;
             const r = await redactText(text, inside);
+            if (kind) return new File([r.text], textCopyName(file.name), { type: "text/plain", lastModified: Date.now() });
             return new File([r.text], file.name, { type: file.type || "text/plain", lastModified: Date.now() });
           }),
         );
+      const copyNote =
+        copies.length === 1
+          ? `"${copies[0]}" can't be edited, so a text copy with placeholders is uploaded instead.`
+          : copies.length > 1
+            ? `PDF and Office files can't be edited, so text copies with placeholders are uploaded instead.`
+            : "";
 
       if (ev.decision === "redact") {
         deliver(await redactFiles());
-        notify(`Replaced ${plural(all.length, "sensitive item")} in the file with placeholders before uploading.`, {
+        notify(`Replaced ${plural(all.length, "sensitive item")} in the file with placeholders before uploading.${copyNote ? ` ${copyNote}` : ""}`, {
           onFalseAlarm: falseAlarm(ev, channel),
+          seconds: copyNote ? 15 : undefined,
         });
         report({ channel, decision: "redact", outcome: "auto_redacted", counts: ev.counts });
         return;
@@ -216,6 +303,8 @@ export function installGuard(ctx: GuardContext) {
         canRedact: ev.canRedact,
         allowOriginal: !blocked && policy.allowOverride,
         subject: files.length === 1 ? `"${files[0]!.name}"` : `${files.length} files`,
+        note: ev.canRedact && copyNote ? copyNote : undefined,
+        redactLabel: copies.length ? "Upload text copy with placeholders" : undefined,
         onFalseAlarm: falseAlarm(ev, channel),
       });
       if (choice === "redact") {

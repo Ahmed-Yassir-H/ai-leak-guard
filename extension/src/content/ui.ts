@@ -133,6 +133,13 @@ export interface DialogOptions {
   subject?: string;
   /** Replaces the line under the title (and the list is hidden when there are no findings). */
   message?: string;
+  /** Replaces the title ("Blocked by your company's policy" / "This contains sensitive data"). */
+  title?: string;
+  /** An extra line above the buttons, e.g. why placeholders mean a text copy for a PDF. */
+  note?: string;
+  /** Button labels in place of "Use placeholders" and "Use original". */
+  redactLabel?: string;
+  originalLabel?: string;
   onFalseAlarm?: () => void;
 }
 
@@ -142,7 +149,7 @@ export function askUser(opts: DialogOptions): Promise<Choice> {
   layer.style.pointerEvents = "auto";
   return new Promise<Choice>((resolve) => {
     const previouslyFocused = document.activeElement as HTMLElement | null;
-    const title = opts.blocked ? "Blocked by your company's policy" : "This contains sensitive data";
+    const title = opts.title ?? (opts.blocked ? "Blocked by your company's policy" : "This contains sensitive data");
     const sub = subtitle(opts);
 
     const list = el("ul");
@@ -168,6 +175,7 @@ export function askUser(opts: DialogOptions): Promise<Choice> {
     } else {
       hint.append("Check that you're allowed to share this with an AI tool before you continue.");
     }
+    if (opts.note) hint.append(el("span", { className: "note" }, ` ${opts.note}`));
 
     const done = (choice: Choice) => {
       backdrop.remove();
@@ -181,13 +189,13 @@ export function askUser(opts: DialogOptions): Promise<Choice> {
     cancel.addEventListener("click", () => done("cancel"));
     actions.append(cancel);
     if (opts.allowOriginal) {
-      const original = el("button", { className: "secondary", type: "button" }, opts.channel === "submit" ? "Send as is" : "Use original");
+      const original = el("button", { className: "secondary", type: "button" }, opts.originalLabel ?? (opts.channel === "submit" ? "Send as is" : "Use original"));
       original.addEventListener("click", () => done("original"));
       actions.append(original);
     }
     let primary: HTMLButtonElement = cancel;
     if (opts.canRedact) {
-      primary = el("button", { className: "primary", type: "button" }, "Use placeholders");
+      primary = el("button", { className: "primary", type: "button" }, opts.redactLabel ?? "Use placeholders");
       primary.addEventListener("click", () => done("redact"));
       actions.append(primary);
     }

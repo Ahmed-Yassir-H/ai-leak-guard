@@ -36,6 +36,9 @@ mkdirSync(new URL("ort/", dist), { recursive: true });
 for (const file of ["ort-wasm-simd-threaded.wasm", "ort-wasm-simd-threaded.mjs"]) {
   cpSync(join(ortDist, file), fileURLToPath(new URL(`ort/${file}`, dist))); // the engine and its loader
 }
+// PDF.js reads PDFs in the offscreen page; its worker is a separate file it loads itself.
+const pdfjsBuild = join(dirname(createRequire(import.meta.url).resolve("pdfjs-dist/package.json")), "build");
+cpSync(join(pdfjsBuild, "pdf.worker.min.mjs"), fileURLToPath(new URL("pdf.worker.min.mjs", dist)));
 
 const common = {
   bundle: true,
@@ -65,7 +68,9 @@ const noRemoteRuntime = {
 const builds = [
   { entryPoints: { content: "src/content/index.ts" }, format: "iife" },
   { entryPoints: { background: "src/background/index.ts" }, format: "esm" },
-  { entryPoints: { popup: "src/popup/index.ts", options: "src/options/index.ts", offscreen: "src/offscreen/index.ts" }, format: "iife" },
+  { entryPoints: { popup: "src/popup/index.ts", options: "src/options/index.ts" }, format: "iife" },
+  // The offscreen page hosts the model worker and PDF.js, which is a module with top level await.
+  { entryPoints: { offscreen: "src/offscreen/index.ts" }, format: "esm" },
   // The model worker. transformers.js asks for ONNX Runtime's WebGPU build; the plain WebAssembly
   // build is enough for a model this small and its engine file is half the size.
   {
@@ -75,7 +80,7 @@ const builds = [
     plugins: [noRemoteRuntime],
   },
   // The local test page loads the content script with a stand in for the chrome.* APIs.
-  { entryPoints: { harness: "dev/harness.ts" }, format: "iife", outdir: "dev/build", define: { __DEV__: "true" } },
+  { entryPoints: { harness: "dev/harness.ts" }, format: "esm", outdir: "dev/build", define: { __DEV__: "true" } },
 ];
 
 const contexts = await Promise.all(

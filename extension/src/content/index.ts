@@ -2,7 +2,8 @@
 import { PlaceholderVault, defaultPolicy, isProtectedSite, normalizePolicy, type Policy } from "@aileakguard/detector";
 import { ask } from "../shared/ask";
 import { spansToFindings } from "../shared/ner";
-import { STORAGE } from "../shared/protocol";
+import { toBase64 } from "../shared/base64";
+import { STORAGE, type PdfText } from "../shared/protocol";
 import { installGuard } from "./guard";
 import { startRestorer } from "./restore";
 import { REFRESH_MESSAGE, extensionGone, notify } from "./ui";
@@ -44,7 +45,13 @@ async function names(text: string, timeoutMs: number) {
   return res?.spans ? spansToFindings(text, res.spans) : null;
 }
 
-installGuard({ host, policy: () => policy, active, send, names });
+/** A PDF's text, read in the offscreen page. Large PDFs can take a while; after 30 seconds it counts as unreadable. */
+async function pdfText(bytes: Uint8Array): Promise<PdfText> {
+  const timeout = new Promise<PdfText>((resolve) => setTimeout(() => resolve({ ok: false, reason: "failed" }), 30_000));
+  return Promise.race([send({ type: "pdfText", data: toBase64(bytes) }), timeout]);
+}
+
+installGuard({ host, policy: () => policy, active, send, names, pdfText });
 
 async function loadVault() {
   try {

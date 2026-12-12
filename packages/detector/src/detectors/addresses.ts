@@ -78,6 +78,7 @@ const ZIP = String.raw`\d{5}(?:-\d{4})?`;
 const CITY = String.raw`${CAP}(?:[ \t]+${CAP}){0,2}`;
 const PART = String.raw`(?:${UNIT}|${UK_POSTCODE}|${ZIP}(?:[ \t]+${CITY})?|${CITY}(?:[ \t]+[A-Z]{2,3})?(?:[ \t]+(?:${ZIP}|${UK_POSTCODE}|\d{4}))?)`;
 const TAIL = new RegExp(String.raw`(?:[ \t]*,[ \t]*(?:\n[ \t]*)?|[ \t]*\n[ \t]*|[ \t]+(?=${UNIT}|${UK_POSTCODE}|${ZIP}))${PART}(?![\p{L}\p{N}])`, "uy");
+const CLAUSE_END = /^(?:[ \t]*(?:[,.;:!?)\n]|$))/;
 // Words that end a street line rather than continue the address.
 const NOT_PLACE = new Set("I We You He She They It The This That Then And But So Also Thanks Thank Please Regards Best Cheers Tomorrow Today Yesterday Monday Tuesday Wednesday Thursday Friday Saturday Sunday".split(" "));
 
@@ -90,6 +91,11 @@ function extendTail(text: string, end: number): { end: number; parts: number } {
     if (!m) break;
     const firstWord = m[0].replace(/^[\s,]+/, "").match(/^[\p{L}]+/u)?.[0];
     if (firstWord && NOT_PLACE.has(firstWord)) break;
+    // A part ending in a word (a city) must end its line or clause; one ending in a
+    // postcode may run on ("Melaka 75200 by Friday"). Otherwise the first words of
+    // the next line would join the address ("Kuala Lumpur" + "Paid with card").
+    const after = m.index + m[0].length;
+    if (!/\d$/.test(m[0]) && !CLAUSE_END.test(text.slice(after, after + 3))) break;
     end = m.index + m[0].length;
     parts++;
   }

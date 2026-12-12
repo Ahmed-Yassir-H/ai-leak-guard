@@ -46,7 +46,8 @@ flowchart LR
 | Financial data | Payment cards, IBANs | Luhn plus real card network prefixes; IBAN country length and check digits; published test cards ignored |
 | Source code | Pastes that look like code | Line scoring that treats JSON, logs and stack traces as neutral; optional company code markers such as `@acme/` |
 | Company terms | Customer names, project code names | Whole word matching in any script; set by the admin |
-| Secret files | `.env`, `id_rsa`, `*.pem`, `*.pfx` uploads | By file name; text files are also scanned before upload |
+| Secret files | `.env`, `id_rsa`, `*.pem`, `*.pfx` uploads | By file name |
+| Documents | Everything above, inside PDF, Word, Excel and PowerPoint uploads (and text files) | The text is read in the browser before the upload leaves. A PDF or Office file can't be edited, so when something needs a placeholder a text copy is uploaded instead of the original. Files that can't be read (password protected, damaged, over 20 MB) are never let through silently |
 
 False alarms are the reason staff switch tools like this off, so the design leans on validation over pattern matching, a sensitivity setting, an allowlist, and a "Report a false alarm" link in every warning. The dashboard counts those reports per kind of data so the admin can see where the policy is too strict.
 
@@ -73,6 +74,7 @@ False alarms are the reason staff switch tools like this off, so the design lean
 * **Admin accounts:** scrypt password hashes, sessions stored as SHA256 hashes of random tokens, per IP rate limits and per account login backoff, a setup token required to create the first admin in production.
 * **Pages:** a fresh Content Security Policy nonce per request, `frame-ancestors 'none'`, and no third party scripts.
 * **Model inside the browser:** a 29 MB open source model ([bert small PII detection](https://huggingface.co/onnx-community/bert-small-pii-detection-ONNX), Apache 2.0) ships inside the extension with its WebAssembly runtime. It runs in a Web Worker in a hidden extension page. Nothing is downloaded at runtime and no text leaves the browser; the build pins the model version and checks its SHA256.
+* **Documents read inside the browser:** Word, Excel and PowerPoint files are unpacked with the browser's own decompression, no library involved. PDFs are read with Mozilla's [PDF.js](https://mozilla.github.io/pdf.js/) (Apache 2.0) in the hidden extension page, so the AI sites never load it. A file's kind is decided from its first bytes, not its name, so a renamed document is still read.
 * **Extension:** the warning dialog lives in a closed shadow root, so the AI site can't read or restyle it. Only the extension's own pages can connect or disconnect it.
 * **Repository:** a git hook that runs before each commit (`.githooks/pre-commit`) blocks commits that contain env files or key shaped strings, and test fixtures build fake keys at runtime.
 
@@ -82,7 +84,7 @@ Needs Node 22.
 
 ```bash
 npm install
-npm test                      # 171 tests: detector, model output mapping, extension background, dashboard on an in memory Postgres
+npm test                      # 182 tests: detector, model output mapping, document readers, extension background, dashboard on an in memory Postgres
 npm run build:extension -- --dev
 ```
 
@@ -118,7 +120,7 @@ dashboard/           Next.js 16 dashboard: API for the extension, admin pages, P
 * [x] Manual test on ChatGPT, Claude and Gemini (checklist in `extension/TESTING.md`)
 * [x] People's names: rules plus a small open source model running in the browser
 * [x] Street addresses: rules for English, Malay, European and Arabic formats, plus the browser model
-* [ ] Read PDF and Word uploads before they leave
+* [x] Read PDF, Word, Excel and PowerPoint uploads before they leave
 * [ ] Hosted database (Neon) and deployment; durable rate limits across server instances
 * [ ] Chrome Web Store and Microsoft Edge store listing
 * [ ] Customer names shipped to browsers as salted hashes instead of plain text
@@ -128,6 +130,6 @@ dashboard/           Next.js 16 dashboard: API for the extension, admin pages, P
 
 * Names are found by rules and a small English focused model. Unusual names in very short fragments, and names in scripts other than Latin and Arabic, can be missed. Public figures are flagged like anyone else ("in the style of Emily Dickinson"); staff can report it as a false alarm, and admins can set names to Warn.
 * Addresses need a house number, PO box or postcode (or a word like "address" before them), so a home described only by a street and city is not caught. Formats from other countries can be missed by the rules; the model covers many of them.
-* PDF, Word and image uploads are not read yet; only text files and secret file names are checked.
+* Images, and scanned PDFs without a text layer, are not read (no OCR). Old binary Office formats (.doc, .xls, .ppt) are not read either; only their file names are checked.
 * The extension runs on the AI sites listed in its manifest. A site added in the dashboard needs an extension update.
 * A determined employee can still retype data by hand on another device. This tool is about the everyday accident, not a malicious insider.

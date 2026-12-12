@@ -65,7 +65,9 @@ export type Request =
   | { type: "sync" }
   | { type: "getPolicy" }
   | { type: "names"; text: string }
-  | { type: "warmup" };
+  | { type: "warmup" }
+  /** A PDF's bytes as base64 (extension messages are JSON). */
+  | { type: "pdfText"; data: string };
 
 export interface ResponseMap {
   redact: { text: string; replaced: number };
@@ -79,10 +81,22 @@ export interface ResponseMap {
   /** spans is null when the model isn't available (the rules still apply). */
   names: { spans: Span[] | null; ms?: number; error?: string };
   warmup: { ok: boolean; ms?: number; error?: string };
+  pdfText: PdfText;
 }
 
+/** The text of a PDF, or why it couldn't be read. */
+export type PdfText = { ok: true; text: string; pages: number } | { ok: false; reason: string };
+
 /** Requests a web page's content script may make. */
-export const CONTENT_SCRIPT_REQUESTS: ReadonlySet<string> = new Set<Request["type"]>(["redact", "event", "visit", "getPolicy", "names", "warmup"]);
+export const CONTENT_SCRIPT_REQUESTS: ReadonlySet<string> = new Set<Request["type"]>([
+  "redact",
+  "event",
+  "visit",
+  "getPolicy",
+  "names",
+  "warmup",
+  "pdfText",
+]);
 
 /**
  * Who may ask what. The extension's own pages (popup, settings) may make any

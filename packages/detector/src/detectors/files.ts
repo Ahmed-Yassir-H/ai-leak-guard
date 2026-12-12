@@ -1,6 +1,6 @@
-// File uploads: some files are secrets by their name alone, and only plain
-// text files can be read and scanned in the browser for now (PDF and Word
-// support is on the roadmap).
+// File uploads: some files are secrets by their name alone, and text files are
+// read and scanned as they are. (PDF, Word, Excel and PowerPoint files are read
+// by the extension, which hands their text to the same scan.)
 import type { Finding } from "../types";
 import { finding } from "./util";
 
