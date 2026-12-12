@@ -200,8 +200,17 @@ describe("speed", () => {
       "شارع الملك فهد 1234، ".repeat(15_000),
       "Hauptstraße 5 ".repeat(30_000),
     ];
-    const started = performance.now();
-    for (const c of chunks) scan(c, { customTerms: [{ term: "Acme", label: "CUSTOMER" }] });
-    expect(performance.now() - started).toBeLessThan(5000);
+    // A runaway pattern takes tens of seconds (one once took 41 s), so the limit only has to
+    // separate "fine" from "blown up". Shared CI machines are about 3x slower than a laptop.
+    const onCi = Boolean((globalThis as { process?: { env: Record<string, string | undefined> } }).process?.env.CI);
+    const limit = onCi ? 15_000 : 5000;
+    const times = chunks.map((c) => {
+      const started = performance.now();
+      scan(c, { customTerms: [{ term: "Acme", label: "CUSTOMER" }] });
+      return performance.now() - started;
+    });
+    const slowest = times.indexOf(Math.max(...times));
+    const total = times.reduce((a, b) => a + b, 0);
+    expect(total, `slowest input: #${slowest} (${Math.round(times[slowest]!)} ms)`).toBeLessThan(limit);
   });
 });
