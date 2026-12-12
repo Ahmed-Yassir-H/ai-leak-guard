@@ -17,6 +17,10 @@ const nextConfig: NextConfig = {
   devIndicators: { position: "bottom-right" },
   // PGlite (Postgres compiled to WebAssembly) loads its own files at runtime; don't bundle it.
   serverExternalPackages: ["@electric-sql/pglite"],
+  // The build type checks the app only. Tests need vitest, which is installed at the
+  // repository root and not on Vercel (it installs the dashboard alone); the full
+  // `npm run typecheck -w dashboard` in CI still checks the tests.
+  typescript: { tsconfigPath: "tsconfig.build.json" },
   // The detector is shared TypeScript source from packages/detector.
   transpilePackages: ["@aileakguard/detector"],
   turbopack: {

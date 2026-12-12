@@ -28,7 +28,8 @@
     "@types/pg": "^8.23.1",
     "@types/react": "^19.3.3",
     "@types/react-dom": "^19.3.0",
+    "esbuild": "^0.28.2",
     "tailwindcss": "^4.3.3",
-    "esbuild": "^0.28.2"
+    "typescript": "^5"
   }
 }
