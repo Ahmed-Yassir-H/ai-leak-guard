@@ -1,4 +1,3 @@
-import { createHash, createHmac, randomBytes } from "node:crypto";
 import { describe, expect, it } from "vitest";
 import { defaultPolicy, detectHashedTerms, evaluate, hashCustomTerms, hmacSha256, normalizePolicy, sha256, toHex } from "../src";
 
@@ -17,12 +16,14 @@ describe("SHA-256 and HMAC", () => {
     expect(hex(hmacSha256(bytes("Jefe"))(bytes("what do ya want for nothing?")))).toBe("5bdcc146bf60754e6a042426089575c75a003f089d2739839dec58b964ec3843");
   });
 
-  it("agree with Node's own crypto on random inputs of every length around the block size", () => {
+  // Web Crypto (in browsers and Node) is the reference here; the detector has no Node types.
+  it("agree with Web Crypto on random inputs of every length around the block size", async () => {
     for (let len = 0; len < 200; len++) {
-      const data = randomBytes(len);
-      expect(hex(sha256(data))).toBe(createHash("sha256").update(data).digest("hex"));
-      const key = randomBytes(1 + (len % 90)); // keys shorter and longer than one block
-      expect(hex(hmacSha256(key)(data))).toBe(createHmac("sha256", key).update(data).digest("hex"));
+      const data = crypto.getRandomValues(new Uint8Array(len));
+      expect(hex(sha256(data))).toBe(hex(new Uint8Array(await crypto.subtle.digest("SHA-256", data))));
+      const key = crypto.getRandomValues(new Uint8Array(1 + (len % 90))); // keys shorter and longer than one block
+      const cryptoKey = await crypto.subtle.importKey("raw", key, { name: "HMAC", hash: "SHA-256" }, false, ["sign"]);
+      expect(hex(hmacSha256(key)(data))).toBe(hex(new Uint8Array(await crypto.subtle.sign("HMAC", cryptoKey, data))));
     }
   });
 });
