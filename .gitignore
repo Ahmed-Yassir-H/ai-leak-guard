@@ -22,3 +22,4 @@ Thumbs.db
 .vercel
 extension/dev/build/
 extension/models/
+extension/release/

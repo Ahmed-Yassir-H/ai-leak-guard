@@ -4,7 +4,13 @@ Stops employees from leaking customer data, passwords, API keys and company code
 
 A browser extension checks every paste, file upload and message on AI chat sites. Depending on company policy it swaps sensitive values for placeholders like `[CUSTOMER_1]`, warns, or blocks. The AI still gives a useful answer, and the real values are put back into that answer on the employee's own screen. A company dashboard shows which AI tools staff use and how many risky moments were caught, and holds the policy editor.
 
-> Status: first working version. Tested by hand on ChatGPT, Claude and Gemini in Microsoft Edge (December 2026) with the checklist in [extension/TESTING.md](extension/TESTING.md): all checks pass. Runs locally; not yet deployed or published to the Chrome Web Store.
+> Status: working, tested by hand on ChatGPT, Claude, Gemini and Microsoft Copilot in Microsoft Edge (December 2026) with the checklist in [extension/TESTING.md](extension/TESTING.md). The dashboard is live at **https://ai-leak-guard.vercel.app** ([privacy policy](https://ai-leak-guard.vercel.app/privacy)). The extension is packaged for the Chrome Web Store and the Microsoft Edge store; until it is listed, install it from source (below).
+
+![The warning dialog on an AI chat page: a name, an email address, a phone number, a payment card and a street address were found in a paste](docs/store/screenshots/1-warning.png)
+
+| Placeholders in the message | The real values back in the answer, on your screen only |
+|---|---|
+| ![The message box with placeholders like NAME_1 and CARD_1](docs/store/screenshots/2-placeholders.png) | ![The AI's answer with the real values highlighted](docs/store/screenshots/3-answer.png) |
 
 ## Why
 
@@ -117,6 +123,10 @@ To update the schema by hand: `DATABASE_URL=... npm run db:migrate -w dashboard`
 
 Every push runs the type checks, all tests and both builds on GitHub Actions (`.github/workflows/ci.yml`).
 
+## Publish the extension
+
+`npm run package -w @aileakguard/extension` builds the production extension and writes `extension/release/ai-leak-guard-<version>.zip`. It refuses to pack a development build, source maps or test pages, and lists every web address in the scripts (documentation links only; nothing is loaded at runtime). The store text, permission reasons and privacy answers are in [docs/store/listing.md](docs/store/listing.md), and `node extension/dev/shots.mjs` retakes the screenshots in [docs/store/screenshots](docs/store/screenshots).
+
 ## Project structure
 
 ```
@@ -136,7 +146,7 @@ dashboard/           Next.js 16 dashboard: API for the extension, admin pages. P
 * [x] Street addresses: rules for English, Malay, European and Arabic formats, plus the browser model
 * [x] Read PDF, Word, Excel and PowerPoint uploads before they leave
 * [x] Hosted database (Neon), Vercel deploy guide, rate limits shared across server instances, CI on every push
-* [ ] Chrome Web Store and Microsoft Edge store listing
+* [ ] Chrome Web Store and Microsoft Edge store listing (package, listing text, screenshots and privacy policy ready; submission pending)
 * [ ] Customer names shipped to browsers as salted hashes instead of plain text
 * [ ] Admin two step login and several admins per company
 
