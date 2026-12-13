@@ -47,13 +47,28 @@ function textToTerms(s: string) {
   });
 }
 
+/** What the demo's Try it box starts with: made up values the checks catch. Edit it to try your own. */
+const DEMO_SAMPLE =
+  "Can you write a follow up to Priya Shah at Kestrel Foods about Project Lantern? Her email is priya.shah@kestrelfoods.example and the refund goes to card 4539 1488 0343 6467.";
+
 type History = Array<{ version: number; at: string; by: string | null }>;
 
-export function PolicyEditor({ initial, falseAlarms, history }: { initial: Policy; falseAlarms: Record<string, number>; history: History }) {
+export function PolicyEditor({
+  initial,
+  falseAlarms,
+  history,
+  demo = false,
+}: {
+  initial: Policy;
+  falseAlarms: Record<string, number>;
+  history: History;
+  /** The public demo: everything can be tried, nothing is saved. */
+  demo?: boolean;
+}) {
   const [policy, setPolicy] = useState<Policy>(initial);
   const [termsText, setTermsText] = useState(termsToText(initial));
   const [state, formAction, pending] = useActionState(savePolicyAction, undefined);
-  const [sample, setSample] = useState("");
+  const [sample, setSample] = useState(demo ? DEMO_SAMPLE : "");
 
   const draft: Policy = useMemo(() => ({ ...policy, customTerms: textToTerms(termsText) }), [policy, termsText]);
   const set = <K extends keyof Policy>(key: K, value: Policy[K]) => setPolicy((p) => ({ ...p, [key]: value }));
@@ -74,7 +89,7 @@ export function PolicyEditor({ initial, falseAlarms, history }: { initial: Polic
   }, [sample, draft]);
 
   return (
-    <form action={formAction} className="grid gap-6 xl:grid-cols-[1fr_380px]">
+    <form action={demo ? undefined : formAction} onSubmit={demo ? (e) => e.preventDefault() : undefined} className="grid gap-6 xl:grid-cols-[1fr_380px]">
       <input type="hidden" name="policy" value={JSON.stringify(draft)} />
       <div className="space-y-6">
         <Card>
@@ -277,10 +292,12 @@ export function PolicyEditor({ initial, falseAlarms, history }: { initial: Polic
           <div className="flex items-center justify-between gap-3">
             <div>
               <p className="text-sm font-semibold">Version {version}</p>
-              <p className="text-xs text-zinc-500 dark:text-zinc-400">{dirty ? "You have unsaved changes." : "Saved."}</p>
+              <p className="text-xs text-zinc-500 dark:text-zinc-400">
+                {demo ? "Demo: try any change, nothing is saved." : dirty ? "You have unsaved changes." : "Saved."}
+              </p>
             </div>
-            <button type="submit" disabled={pending || !dirty} className={buttonClass.primary}>
-              {pending ? "Saving…" : `Save as version ${version + 1}`}
+            <button type="submit" disabled={demo || pending || !dirty} className={buttonClass.primary} title={demo ? "Saving is turned off in the demo" : undefined}>
+              {demo ? "Saving is off in the demo" : pending ? "Saving…" : `Save as version ${version + 1}`}
             </button>
           </div>
           {state?.error ? (

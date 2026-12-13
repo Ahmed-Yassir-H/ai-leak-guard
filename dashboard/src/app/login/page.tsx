@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import Link from "next/link";
 import { redirect } from "next/navigation";
 import { signInAction } from "@/app/auth-actions";
 import { AuthForm } from "@/components/auth-form";
@@ -22,6 +23,12 @@ export default async function LoginPage() {
           { name: "password", label: "Password", type: "password", autoComplete: "current-password" },
         ]}
       />
+      <p className="mt-6 text-center text-sm text-zinc-500 dark:text-zinc-400">
+        Just looking?{" "}
+        <Link href="/demo" className="font-medium text-indigo-600 hover:underline dark:text-indigo-400">
+          Open the demo with made up data
+        </Link>
+      </p>
     </AuthShell>
   );
 }

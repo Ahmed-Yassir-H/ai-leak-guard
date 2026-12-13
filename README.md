@@ -4,7 +4,7 @@ Stops employees from leaking customer data, passwords, API keys and company code
 
 A browser extension checks every paste, file upload and message on AI chat sites. Depending on company policy it swaps sensitive values for placeholders like `[CUSTOMER_1]`, warns, or blocks. The AI still gives a useful answer, and the real values are put back into that answer on the employee's own screen. A company dashboard shows which AI tools staff use and how many risky moments were caught, and holds the policy editor.
 
-> Status: working, tested by hand on ChatGPT, Claude, Gemini and Microsoft Copilot in Microsoft Edge (December 2026) with the checklist in [extension/TESTING.md](extension/TESTING.md). The dashboard is live at **https://ai-leak-guard.vercel.app** ([privacy policy](https://ai-leak-guard.vercel.app/privacy)). The extension is packaged for the Chrome Web Store and the Microsoft Edge store; until it is listed, install it from source (below).
+> Status: working, tested by hand on ChatGPT, Claude, Gemini and Microsoft Copilot in Microsoft Edge (December 2026) with the checklist in [extension/TESTING.md](extension/TESTING.md). The dashboard is live at **https://ai-leak-guard.vercel.app**; **[open the demo](https://ai-leak-guard.vercel.app/demo)** to click through it with made up data, no sign in needed ([privacy policy](https://ai-leak-guard.vercel.app/privacy)). The extension is packaged for the Microsoft Edge store; until it is listed, install it from source (below).
 
 ![The warning dialog on an AI chat page: a name, an email address, a phone number, a payment card and a street address were found in a paste](docs/store/screenshots/1-warning.png)
 
@@ -96,7 +96,7 @@ Needs Node 22.
 
 ```bash
 npm install
-npm test                      # 216 tests: detector, model output mapping, document readers, extension background, dashboard on PGlite and through the real pg driver
+npm test                      # 219 tests: detector, model output mapping, document readers, extension background, dashboard on PGlite and through the real pg driver
 npm run build:extension -- --dev
 ```
 

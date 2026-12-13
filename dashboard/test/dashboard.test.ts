@@ -189,9 +189,10 @@ describe("account security", () => {
     await logActivity(db, { adminId, action: "policy_saved", detail: "Version 2" });
     await logActivity(db, { email: "gone@acme.com", action: "admin_removed", detail: "x@acme.com" });
     const rows = await listActivity(db);
-    expect(rows.map((r) => [r.admin_email, r.action, r.detail])).toEqual([
-      ["gone@acme.com", "admin_removed", "x@acme.com"],
+    // Both rows can get the same timestamp (the clock in the test database is coarse), so compare without order.
+    expect(rows.map((r) => [r.admin_email, r.action, r.detail]).sort()).toEqual([
       ["admin@acme.com", "policy_saved", "Version 2"],
+      ["gone@acme.com", "admin_removed", "x@acme.com"],
     ]);
   });
 });

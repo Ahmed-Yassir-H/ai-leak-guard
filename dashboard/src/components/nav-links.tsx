@@ -2,7 +2,9 @@
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 
-const LINKS = [
+type NavLink = { href: string; label: string; icon: string };
+
+const LINKS: NavLink[] = [
   { href: "/overview", label: "Overview", icon: "M3 12h4l3-8 4 16 3-8h4" },
   { href: "/policy", label: "Policy", icon: "M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z" },
   { href: "/events", label: "Reports", icon: "M4 6h16M4 12h16M4 18h10" },
@@ -11,12 +13,20 @@ const LINKS = [
   { href: "/connect", label: "Connect browsers", icon: "M10 13a5 5 0 0 0 7.5.5l3-3a5 5 0 0 0-7-7l-1.7 1.7M14 11a5 5 0 0 0-7.5-.5l-3 3a5 5 0 0 0 7 7l1.7-1.7" },
 ];
 
-export function NavLinks() {
+/** The public demo's menu: the same screens, filled with made up data. */
+export const DEMO_LINKS: NavLink[] = [
+  { href: "/demo", label: "Overview", icon: LINKS[0]!.icon },
+  { href: "/demo/policy", label: "Policy", icon: LINKS[1]!.icon },
+  { href: "/demo/reports", label: "Reports", icon: LINKS[2]!.icon },
+];
+
+export function NavLinks({ links = LINKS, exact = [] }: { links?: NavLink[]; exact?: string[] }) {
   const pathname = usePathname();
   return (
     <ul className="flex gap-1 overflow-x-auto md:flex-col">
-      {LINKS.map((l) => {
-        const active = pathname === l.href || pathname.startsWith(`${l.href}/`);
+      {links.map((l) => {
+        // "exact" links (the demo's /demo) shouldn't light up for every page below them.
+        const active = pathname === l.href || (!exact.includes(l.href) && pathname.startsWith(`${l.href}/`));
         return (
           <li key={l.href}>
             <Link
