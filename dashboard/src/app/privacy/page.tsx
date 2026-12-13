@@ -85,7 +85,8 @@ export default function PrivacyPage() {
 
       <Section title="The company dashboard">
         <p>
-          The dashboard stores its admins&apos; email addresses and password hashes, their sign in sessions, the company&apos;s policy and the reports described above.
+          The dashboard stores its admins&apos; email addresses and password hashes, their sign in sessions, and, for admins who turn on two step sign in, an
+          encrypted authenticator key and hashed recovery codes. It also stores the company&apos;s policy and the reports described above.
           To slow down password guessing it counts sign in attempts per IP address and per account; those counters keep only keyed hashes, never the raw address or
           email, and expire within a day. It sets one cookie, for admins who are signed in, and uses no analytics or tracking.
         </p>

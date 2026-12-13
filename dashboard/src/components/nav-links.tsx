@@ -6,6 +6,7 @@ const LINKS = [
   { href: "/overview", label: "Overview", icon: "M3 12h4l3-8 4 16 3-8h4" },
   { href: "/policy", label: "Policy", icon: "M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z" },
   { href: "/events", label: "Reports", icon: "M4 6h16M4 12h16M4 18h10" },
+  { href: "/admins", label: "Admins", icon: "M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2M9 11a4 4 0 1 0 0-8 4 4 0 0 0 0 8M22 21v-2a4 4 0 0 0-3-3.87M16 3.13a4 4 0 0 1 0 7.75" },
   { href: "/connect", label: "Connect browsers", icon: "M10 13a5 5 0 0 0 7.5.5l3-3a5 5 0 0 0-7-7l-1.7 1.7M14 11a5 5 0 0 0-7.5-.5l-3 3a5 5 0 0 0 7 7l1.7-1.7" },
 ];
 

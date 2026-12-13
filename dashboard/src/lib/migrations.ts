@@ -78,4 +78,31 @@ CREATE TABLE rate_limits (
 CREATE INDEX rate_limits_reset_idx ON rate_limits (reset_at);
 `,
   },
+  {
+    // Two step sign in (authenticator app codes) and several admins per company.
+    // The authenticator secret is stored encrypted (AES-256-GCM, MFA_ENCRYPTION_KEY),
+    // recovery codes only as hashes, and invite links only as hashes of their token.
+    version: 3,
+    sql: `
+ALTER TABLE admins
+  ADD COLUMN mfa_enabled boolean NOT NULL DEFAULT false,
+  ADD COLUMN mfa_secret_enc text,
+  ADD COLUMN mfa_last_step integer,
+  ADD COLUMN mfa_recovery_hashes text[] NOT NULL DEFAULT '{}',
+  ADD COLUMN mfa_enabled_at timestamptz,
+  ADD COLUMN invited_by uuid REFERENCES admins(id) ON DELETE SET NULL,
+  ADD CONSTRAINT admins_mfa_secret_when_enabled CHECK (NOT mfa_enabled OR (mfa_secret_enc IS NOT NULL AND mfa_enabled_at IS NOT NULL));
+
+-- Between a correct password and a correct code, a session proves the password only and opens nothing.
+ALTER TABLE sessions ADD COLUMN awaiting_mfa boolean NOT NULL DEFAULT false;
+
+CREATE TABLE invites (
+  token_hash text PRIMARY KEY,
+  email text NOT NULL UNIQUE CHECK (email = lower(email) AND char_length(email) <= 254),
+  invited_by uuid NOT NULL REFERENCES admins(id) ON DELETE CASCADE,
+  expires_at timestamptz NOT NULL,
+  created_at timestamptz NOT NULL DEFAULT now()
+);
+`,
+  },
 ];

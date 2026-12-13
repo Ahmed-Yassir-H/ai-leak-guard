@@ -4,10 +4,12 @@
 // by another website.
 import { cookies, headers } from "next/headers";
 import { redirect } from "next/navigation";
-import { AuthError, signIn } from "@/lib/auth/login";
+import { AuthError, codeStep, signIn } from "@/lib/auth/login";
 import { ADMIN_COOKIE, createSession, deleteSession, sessionCookieOptions } from "@/lib/auth/session";
+import { DEVICE_COOKIE, deviceCookieOptions, signDeviceToken } from "@/lib/auth/trusted-device";
 import { getDb } from "@/lib/db";
 import { isProduction, setupToken } from "@/lib/env";
+import { AdminError, acceptInvite } from "@/lib/admins";
 import { SetupError, setUpOrganization } from "@/lib/org";
 import { clientIp, rateLimit } from "@/lib/security/rate-limit";
 
@@ -40,11 +42,49 @@ export async function setupAction(_prev: FormState, form: FormData): Promise<For
 
 export async function signInAction(_prev: FormState, form: FormData): Promise<FormState> {
   const email = field(form, "email");
+  const jar = await cookies();
+  let needsCode = false;
   try {
-    const { token, expiresAt } = await signIn(await getDb(), { email, password: field(form, "password"), ip: clientIp(await headers()) });
-    (await cookies()).set(ADMIN_COOKIE, token, sessionCookieOptions(expiresAt));
+    const session = await signIn(await getDb(), {
+      email,
+      password: field(form, "password"),
+      ip: clientIp(await headers()),
+      deviceToken: jar.get(DEVICE_COOKIE)?.value,
+    });
+    // A session waiting for its code goes in the same cookie: it opens no admin page (guard.ts).
+    jar.set(ADMIN_COOKIE, session.token, sessionCookieOptions(session.expiresAt));
+    needsCode = session.needsCode;
   } catch (err) {
     if (err instanceof AuthError) return { error: err.message, email };
+    throw err;
+  }
+  redirect(needsCode ? "/login/verify" : "/overview");
+}
+
+export async function verifyCodeAction(_prev: FormState, form: FormData): Promise<FormState> {
+  const jar = await cookies();
+  try {
+    const session = await codeStep(await getDb(), { pendingToken: jar.get(ADMIN_COOKIE)?.value, code: field(form, "code") });
+    jar.set(ADMIN_COOKIE, session.token, sessionCookieOptions(session.expiresAt));
+    if (form.get("trust") === "on") jar.set(DEVICE_COOKIE, signDeviceToken(session.adminId, session.mfaEnabledAt), deviceCookieOptions());
+  } catch (err) {
+    if (err instanceof AuthError) return { error: err.message };
+    throw err;
+  }
+  redirect("/overview");
+}
+
+/** Accepting an invite link: choose a password, then you are signed in. */
+export async function acceptInviteAction(token: string, _prev: FormState, form: FormData): Promise<FormState> {
+  const db = await getDb();
+  const limit = await rateLimit(`invite-ip:${clientIp(await headers())}`, 10, 15 * 60_000, db);
+  if (!limit.ok) return { error: "Too many attempts. Try again later." };
+  try {
+    const { adminId } = await acceptInvite(db, { token, password: field(form, "password") });
+    const { token: sessionToken, expiresAt } = await createSession(db, adminId);
+    (await cookies()).set(ADMIN_COOKIE, sessionToken, sessionCookieOptions(expiresAt));
+  } catch (err) {
+    if (err instanceof AdminError) return { error: err.message };
     throw err;
   }
   redirect("/overview");

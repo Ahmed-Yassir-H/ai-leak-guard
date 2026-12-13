@@ -15,5 +15,7 @@ export default defineConfig({
   test: {
     include: ["packages/**/test/**/*.test.ts", "extension/test/**/*.test.ts", "dashboard/test/**/*.test.ts"],
     environment: "node",
+    // Password hashing (scrypt) is slow on purpose; sign in tests hash several times.
+    testTimeout: 20_000,
   },
 });

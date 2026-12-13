@@ -163,7 +163,7 @@ async function openLocal(): Promise<Db> {
 
 // One database per server process. Kept on globalThis so that hot reload in
 // development doesn't open a second copy (PGlite allows one opener per folder).
-const g = globalThis as unknown as { __alg_db?: Promise<Db> };
+const g = globalThis as unknown as { __alg_db?: Promise<Db>; __alg_migrations?: number };
 
 export function getDb(): Promise<Db> {
   const url = process.env.DATABASE_URL?.trim();
@@ -171,10 +171,18 @@ export function getDb(): Promise<Db> {
     // Serverless instances have a read only, throwaway disk: a local database would lose everything.
     return Promise.reject(new Error("DATABASE_URL is not set. Add your Neon connection string in the Vercel project settings."));
   }
-  g.__alg_db ??= (url ? openHosted(url) : openLocal()).catch((err) => {
-    g.__alg_db = undefined; // let the next request try again
-    throw err;
-  });
+  if (!g.__alg_db) {
+    g.__alg_migrations = MIGRATIONS.length;
+    g.__alg_db = (url ? openHosted(url) : openLocal()).catch((err) => {
+      g.__alg_db = undefined; // let the next request try again
+      throw err;
+    });
+  } else if (!url && g.__alg_migrations !== MIGRATIONS.length) {
+    // Local development: hot reload brought new migrations into a database that is
+    // already open, so apply them now instead of needing a restart.
+    g.__alg_migrations = MIGRATIONS.length;
+    g.__alg_db = g.__alg_db.then(async (db) => (await migrate(db), db));
+  }
   return g.__alg_db;
 }
 

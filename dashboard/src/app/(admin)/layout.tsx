@@ -1,3 +1,4 @@
+import Link from "next/link";
 import { signOutAction } from "@/app/auth-actions";
 import { NavLinks } from "@/components/nav-links";
 import { Logo } from "@/components/ui";
@@ -22,9 +23,9 @@ export default async function AdminLayout({ children }: { children: React.ReactN
           <NavLinks />
         </nav>
         <div className="mt-4 hidden border-t border-zinc-200 pt-4 md:mt-auto md:block dark:border-zinc-800">
-          <p className="truncate px-1 text-xs text-zinc-500 dark:text-zinc-400" title={admin.email}>
+          <Link href="/account" className="block truncate rounded px-1 text-xs text-zinc-500 hover:text-zinc-800 hover:underline dark:text-zinc-400 dark:hover:text-zinc-200" title="Your account and two step sign in">
             {admin.email}
-          </p>
+          </Link>
           <form action={signOutAction}>
             <button type="submit" className="mt-2 w-full rounded-lg px-3 py-2 text-left text-sm text-zinc-600 hover:bg-zinc-100 dark:text-zinc-400 dark:hover:bg-zinc-800">
               Sign out

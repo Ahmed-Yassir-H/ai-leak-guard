@@ -18,11 +18,22 @@ export class AccessDenied extends Error {
   }
 }
 
-/** The signed in admin, or null. Checked against the database on every request. */
-export const getCurrentAdmin = cache(async (): Promise<(SessionAdmin & { token: string }) | null> => {
+const currentSession = cache(async (): Promise<(SessionAdmin & { token: string }) | null> => {
   const token = (await cookies()).get(ADMIN_COOKIE)?.value;
   const session = await findSession(await getDb(), token);
   return session && token ? { ...session, token } : null;
+});
+
+/** The signed in admin, or null. Checked against the database on every request; a session still waiting for its code doesn't count. */
+export const getCurrentAdmin = cache(async () => {
+  const session = await currentSession();
+  return session && !session.awaitingMfa ? session : null;
+});
+
+/** A session that passed the password step and waits for the authenticator code, or null. */
+export const getPendingSignIn = cache(async () => {
+  const session = await currentSession();
+  return session?.awaitingMfa ? session : null;
 });
 
 export async function requireAdminPage() {

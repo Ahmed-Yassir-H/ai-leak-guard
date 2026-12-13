@@ -17,3 +17,12 @@ export function authSecret(): string {
 
 /** In production, creating the first admin needs this value (so a fresh deploy can't be claimed by a stranger). */
 export const setupToken = () => set(process.env.SETUP_TOKEN);
+
+/**
+ * Key for encrypting authenticator secrets (32 characters or more). Never change it
+ * once admins have turned two step sign in on, or their secrets can't be read.
+ */
+export const mfaEncryptionKey = () => {
+  const key = set(process.env.MFA_ENCRYPTION_KEY?.trim());
+  return key && key.length >= 32 ? key : undefined;
+};

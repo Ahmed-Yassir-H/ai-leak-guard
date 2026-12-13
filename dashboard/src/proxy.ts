@@ -8,7 +8,7 @@ import { NextResponse, type NextRequest } from "next/server";
 import { ADMIN_COOKIE } from "@/lib/auth/cookie-name";
 import { buildCsp, newNonce } from "@/lib/csp";
 
-const ADMIN_PATHS = ["/overview", "/policy", "/events", "/connect"];
+const ADMIN_PATHS = ["/overview", "/policy", "/events", "/connect", "/admins", "/account"];
 
 export function proxy(request: NextRequest) {
   const { pathname } = request.nextUrl;
