@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { scan, type TelemetryEvent } from "@aileakguard/detector";
 import { createBackground, type KV } from "../src/background/core";
-import { isAllowedRequest } from "../src/shared/protocol";
+import { bindToSender, isAllowedRequest } from "../src/shared/protocol";
 
 describe("who may send which request", () => {
   const base = "chrome-extension://abcdefghijklmnop/";
@@ -14,6 +14,16 @@ describe("who may send which request", () => {
     const page = "https://chatgpt.com/c/123";
     expect(["redact", "event", "visit", "getPolicy"].every((t) => isAllowedRequest(t, page, base))).toBe(true);
     expect(["status", "connect", "disconnect", "sync"].some((t) => isAllowedRequest(t, page, base))).toBe(false);
+  });
+  it("gives a content script only its own site's vault, whatever host it names", () => {
+    const claude = "https://claude.ai/chat/1";
+    expect(bindToSender({ type: "getVault", host: "chatgpt.com" }, claude, base)).toEqual({ type: "getVault", host: "claude.ai" });
+    const redact = { type: "redact" as const, host: "chatgpt.com", text: "x", findings: [] };
+    expect(bindToSender(redact, "https://www.perplexity.ai/", base)).toEqual({ ...redact, host: "perplexity.ai" });
+    expect(bindToSender({ type: "getVault", host: "chatgpt.com" }, undefined, base)).toBeNull();
+    // Other requests, and the extension's own pages, pass through unchanged.
+    expect(bindToSender({ type: "getPolicy" }, claude, base)).toEqual({ type: "getPolicy" });
+    expect(bindToSender({ type: "getVault", host: "chatgpt.com" }, `${base}popup.html`, base)).toEqual({ type: "getVault", host: "chatgpt.com" });
   });
   it("is not fooled by a lookalike address or a missing type", () => {
     expect(isAllowedRequest("connect", "https://evil.test/?chrome-extension://abcdefghijklmnop/", base)).toBe(false);
@@ -126,5 +136,13 @@ describe("background", () => {
       bg.handle({ type: "redact", host: "chatgpt.com", text: b, findings: scan(b) }),
     ]);
     expect(new Set([ra.text, rb.text])).toEqual(new Set(["[EMAIL_1]", "[EMAIL_2]"]));
+  });
+
+  it("returns each site's own vault and nothing for a site with none", async () => {
+    const { bg } = setup(policyResponse);
+    const text = "a@one.com";
+    await bg.handle({ type: "redact", host: "chatgpt.com", text, findings: scan(text) });
+    expect(JSON.stringify(await bg.handle({ type: "getVault", host: "chatgpt.com" }))).toContain("a@one.com");
+    expect(await bg.handle({ type: "getVault", host: "claude.ai" })).toBeNull();
   });
 });

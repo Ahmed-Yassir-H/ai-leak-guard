@@ -1,6 +1,6 @@
 // Messages between the content script (runs inside the AI site's tab) and the
 // background service worker (one per browser, owns storage and the network).
-import type { Channel, Decision, DetectorId, EventKind, Finding, Outcome, Policy } from "@aileakguard/detector";
+import type { Channel, Decision, DetectorId, EventKind, Finding, Outcome, Policy, VaultData } from "@aileakguard/detector";
 import type { Span } from "./ner";
 
 export interface Config {
@@ -64,6 +64,8 @@ export type Request =
   | { type: "disconnect" }
   | { type: "sync" }
   | { type: "getPolicy" }
+  /** The placeholder vault of the asking site (content scripts get only their own site's). */
+  | { type: "getVault"; host: string }
   | { type: "names"; text: string }
   | { type: "warmup" }
   /** A PDF's bytes as base64 (extension messages are JSON). */
@@ -78,6 +80,7 @@ export interface ResponseMap {
   disconnect: { ok: true };
   sync: { ok: boolean; error?: string };
   getPolicy: Policy;
+  getVault: VaultData | null;
   /** spans is null when the model isn't available (the rules still apply). */
   names: { spans: Span[] | null; ms?: number; error?: string };
   warmup: { ok: boolean; ms?: number; error?: string };
@@ -93,6 +96,7 @@ export const CONTENT_SCRIPT_REQUESTS: ReadonlySet<string> = new Set<Request["typ
   "event",
   "visit",
   "getPolicy",
+  "getVault",
   "names",
   "warmup",
   "pdfText",
@@ -105,6 +109,27 @@ export const CONTENT_SCRIPT_REQUESTS: ReadonlySet<string> = new Set<Request["typ
  * page". The sender's URL can: the browser sets it, and a web page can't fake
  * an extension address.
  */
+/** The site a content script runs on, as the browser reports it (www. dropped, like the content script does). */
+export function senderHost(senderUrl: string | undefined): string | null {
+  try {
+    return senderUrl ? new URL(senderUrl).hostname.replace(/^www\./, "") : null;
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * A content script may only touch its own site's vault: whatever host it names,
+ * redact and getVault use the host of the page it runs on. So a page on one AI
+ * site can never read or overwrite the values replaced on another.
+ */
+export function bindToSender<R extends Request>(req: R, senderUrl: string | undefined, extensionBase: string): R | null {
+  if (senderUrl?.startsWith(extensionBase)) return req;
+  if (req.type !== "redact" && req.type !== "getVault") return req;
+  const host = senderHost(senderUrl);
+  return host ? { ...req, host } : null;
+}
+
 export function isAllowedRequest(type: unknown, senderUrl: string | undefined, extensionBase: string): boolean {
   if (typeof type !== "string") return false;
   const fromExtensionPage = !!senderUrl && senderUrl.startsWith(extensionBase);

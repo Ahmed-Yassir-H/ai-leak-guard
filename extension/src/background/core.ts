@@ -264,6 +264,8 @@ export function createBackground(deps: Deps) {
         return (await syncPolicy()) as Out;
       case "getPolicy":
         return (await getPolicy()) as Out;
+      case "getVault":
+        return ((await session.get(STORAGE.vault(req.host))) ?? null) as Out;
       case "names": {
         if (!deps.model || typeof req.text !== "string") return { spans: null, error: "No name model in this build." } as Out;
         const res = await deps.model.names(req.text.slice(0, MODEL_MAX_CHARS)).catch((err: unknown) => ({ ok: false, error: String(err) }) as const);

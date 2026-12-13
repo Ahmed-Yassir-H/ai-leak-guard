@@ -125,5 +125,10 @@ export async function checkLoginBackoff(db: Db, email: string): Promise<Limit> {
 export const recordLoginFailure = async (db: Db, email: string) => void (await hit(failKey(email), 24 * 60 * 60_000, db));
 export const clearLoginFailures = (db: Db, email: string) => reset(failKey(email), db);
 
-/** Only trust x-forwarded-for behind a proxy that sets it (Vercel, a load balancer). */
-export const clientIp = (h: Headers) => h.get("x-forwarded-for")?.split(",")[0]!.trim() || h.get("x-real-ip")?.trim() || "local";
+/**
+ * The visitor's address, for rate limits. x-real-ip first: Vercel (and a typical
+ * nginx setup) sets it to the address that connected, and a visitor can't add to
+ * it, while the first entry of x-forwarded-for is whatever the visitor sent when
+ * a proxy only appends. Vercel overwrites x-forwarded-for, so either works there.
+ */
+export const clientIp = (h: Headers) => h.get("x-real-ip")?.trim() || h.get("x-forwarded-for")?.split(",")[0]!.trim() || "local";

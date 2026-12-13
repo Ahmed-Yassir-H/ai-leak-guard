@@ -11,7 +11,6 @@ import { REFRESH_MESSAGE, extensionGone, notify } from "./ui";
 declare const __DEV__: boolean;
 
 const host = location.hostname.replace(/^www\./, "");
-const vaultKey = STORAGE.vault(host);
 
 // Start with the built in policy so protection is on from the first keystroke;
 // the company policy replaces it as soon as it's read from storage.
@@ -26,7 +25,10 @@ let started = false;
 let staleNoticeShown = false;
 const send: typeof ask = async (req) => {
   try {
-    return await ask(req);
+    const res = await ask(req);
+    // This tab just replaced values: fetch the vault so answers show them again.
+    if (req.type === "redact") void loadVault();
+    return res;
   } catch (err) {
     if (extensionGone() && !staleNoticeShown) {
       staleNoticeShown = true;
@@ -53,13 +55,15 @@ async function pdfText(bytes: Uint8Array): Promise<PdfText> {
 
 installGuard({ host, policy: () => policy, active, send, names, pdfText });
 
+/** This site's vault, from the background (content scripts can't read session storage themselves). */
 async function loadVault() {
+  if (!restorer) return;
   try {
-    const data = (await chrome.storage.session.get(vaultKey))[vaultKey];
+    const data = await ask({ type: "getVault", host });
     vault = data ? new PlaceholderVault(data) : null;
     restorer?.rescan();
   } catch {
-    vault = null; // session storage not readable yet: nothing to restore
+    // keep the current vault
   }
 }
 
@@ -89,11 +93,10 @@ async function loadPolicy() {
 
 chrome.storage.onChanged.addListener((changes, area) => {
   if (area === "local" && changes[STORAGE.policy]) void loadPolicy();
-  if (area === "session" && changes[vaultKey]) {
-    const next = changes[vaultKey]!.newValue;
-    vault = next ? new PlaceholderVault(next) : null;
-    restorer?.rescan();
-  }
+});
+// Another tab of this site may have replaced values meanwhile.
+document.addEventListener("visibilitychange", () => {
+  if (document.visibilityState === "visible") void loadVault();
 });
 
 void loadPolicy();

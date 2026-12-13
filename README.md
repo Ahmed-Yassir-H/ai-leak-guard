@@ -79,6 +79,8 @@ False alarms are the reason staff switch tools like this off, so the design lean
 
 ## Security and privacy design
 
+A review of the whole project from an attacker's point of view, with what was fixed and the risks that remain by design, is in [docs/security-review.md](docs/security-review.md).
+
 * **Reports can't carry text.** The events API uses a strict schema: every field is an enum, number, uuid or hostname, and unknown fields are rejected. The database has no column that could hold prompt content.
 * **Enrollment key, not cookies, for the extension API.** That is why it can allow any origin safely. The key can only read the policy and send reports; admins can replace it at any time.
 * **Admin accounts:** scrypt password hashes, sessions stored as SHA256 hashes of random tokens, per IP rate limits and per account login backoff kept in the database (so every server instance shares the count, and keys are HMAC hashes rather than raw IPs or emails), a setup token required to create the first admin in production.
@@ -96,7 +98,7 @@ Needs Node 22.
 
 ```bash
 npm install
-npm test                      # 219 tests: detector, model output mapping, document readers, extension background, dashboard on PGlite and through the real pg driver
+npm test                      # 221 tests: detector, model output mapping, document readers, extension background, dashboard on PGlite and through the real pg driver
 npm run build:extension -- --dev
 ```
 

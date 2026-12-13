@@ -2,6 +2,7 @@
 // Server actions for setup, sign in and sign out. Next.js checks that these
 // are called from our own pages (Origin header), so they can't be triggered
 // by another website.
+import { createHash, timingSafeEqual } from "node:crypto";
 import { cookies, headers } from "next/headers";
 import { redirect } from "next/navigation";
 import { AuthError, codeStep, signIn } from "@/lib/auth/login";
@@ -16,6 +17,10 @@ import { clientIp, rateLimit } from "@/lib/security/rate-limit";
 
 export type FormState = { error?: string; email?: string } | undefined;
 
+/** Compares secrets in constant time (hashing first makes the lengths equal). */
+const sameSecret = (a: string, b: string) =>
+  timingSafeEqual(createHash("sha256").update(a).digest(), createHash("sha256").update(b).digest());
+
 const field = (form: FormData, name: string) => {
   const v = form.get(name);
   return typeof v === "string" ? v : "";
@@ -28,7 +33,7 @@ export async function setupAction(_prev: FormState, form: FormData): Promise<For
   if (isProduction) {
     const expected = setupToken();
     if (!expected) return { error: "Set SETUP_TOKEN on the server first, then enter it here." };
-    if (field(form, "setupToken") !== expected) return { error: "The setup token is not correct." };
+    if (!sameSecret(field(form, "setupToken"), expected)) return { error: "The setup token is not correct." };
   }
   try {
     const adminId = await setUpOrganization(db, { orgName: field(form, "orgName"), email: field(form, "email"), password: field(form, "password") });

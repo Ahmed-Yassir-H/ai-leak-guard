@@ -89,8 +89,10 @@ export async function acceptInvite(db: Db, input: { token: string; password: str
 export async function removeAdmin(db: Db, input: { adminId: string; by: string }) {
   if (input.adminId === input.by) throw new AdminError("You can't remove yourself. Ask another admin to do it.");
   return db.transaction(async (tx) => {
-    const [{ n }] = (await tx.query<{ n: number }>("SELECT count(*)::int AS n FROM admins")) as [{ n: number }];
-    if (n <= 1) throw new AdminError("A company needs at least one admin.");
+    // Lock every admin row first: two admins removing each other at the same
+    // moment must not both pass the "at least one admin" check.
+    const admins = await tx.query<{ id: string }>("SELECT id FROM admins ORDER BY id FOR UPDATE");
+    if (admins.length <= 1) throw new AdminError("A company needs at least one admin.");
     const [removed] = await tx.query<{ email: string }>("DELETE FROM admins WHERE id = $1 RETURNING email", [input.adminId]);
     if (!removed) throw new AdminError("That admin no longer exists.");
     return { email: removed.email };

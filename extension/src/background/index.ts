@@ -1,6 +1,6 @@
 // The background service worker: wires the chrome.* APIs to the logic in core.ts.
 import type { ModelClient } from "../shared/model-client";
-import { isAllowedRequest, type Config, type Request } from "../shared/protocol";
+import { bindToSender, isAllowedRequest, type Config, type Request } from "../shared/protocol";
 import { createBackground, type KV } from "./core";
 
 declare const __DEV__: boolean;
@@ -56,9 +56,11 @@ const bg = createBackground({
   devSites: __DEV__ ? ["localhost", "127.0.0.1"] : [],
 });
 
-// Content scripts read the placeholder vault (session storage) directly, to put
-// real values back into answers. Only the background ever writes it.
-void chrome.storage.session.setAccessLevel({ accessLevel: "TRUSTED_AND_UNTRUSTED_CONTEXTS" }).catch(() => {});
+// The placeholder vaults (session storage) hold the real values that were
+// replaced. Only the extension itself can read them: a content script asks for
+// its own site's vault (getVault), so one AI site can't see another's values.
+// (Versions before 0.3.1 opened session storage to content scripts; this closes it.)
+void chrome.storage.session.setAccessLevel({ accessLevel: "TRUSTED_CONTEXTS" }).catch(() => {});
 
 function schedule() {
   void chrome.alarms.create("sync-policy", { periodInMinutes: 15 });
@@ -83,6 +85,11 @@ chrome.runtime.onMessage.addListener((req: Request, sender, sendResponse) => {
     sendResponse({ error: "Not allowed from this page." });
     return false;
   }
-  bg.handle(req).then(sendResponse, (err: unknown) => sendResponse({ error: String((err as Error)?.message ?? err) }));
+  const bound = bindToSender(req, sender.url, EXTENSION_BASE);
+  if (!bound) {
+    sendResponse({ error: "Not allowed from this page." });
+    return false;
+  }
+  bg.handle(bound).then(sendResponse, (err: unknown) => sendResponse({ error: String((err as Error)?.message ?? err) }));
   return true; // keep the channel open for the async answer
 });
