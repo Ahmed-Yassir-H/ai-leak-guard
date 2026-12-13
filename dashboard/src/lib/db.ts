@@ -15,7 +15,7 @@
 // Always pass values as parameters ($1, $2...), never pasted into the SQL text:
 // the driver sends them separately, which is what prevents SQL injection.
 import "server-only";
-import { mkdirSync } from "node:fs";
+import { existsSync, mkdirSync, renameSync, rmSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import type { PGlite, Transaction } from "@electric-sql/pglite";
 import type { Pool, PoolClient } from "pg";
@@ -149,13 +149,37 @@ async function openHosted(url: string): Promise<Db> {
   return db;
 }
 
+const DAMAGED =
+  "The local database is damaged (the dev server was stopped while it was open). Restart the dev server: the damaged copy will be moved aside and a fresh one created.";
+let damagedInThisProcess = false;
+
 async function openLocal(): Promise<Db> {
   const { PGlite } = await import("@electric-sql/pglite");
   // A runtime location, not a source file: tell the bundler not to trace it (otherwise the
   // whole project would be copied into the server build).
   const dir = path.resolve(/*turbopackIgnore: true*/ process.env.DATA_DIR || path.join(process.cwd(), ".data", "pglite"));
+  // PGlite can't recover a folder that was open when its process was killed (a stopped dev
+  // server, a closed laptop lid): opening then fails with "Aborted()" every time. This is
+  // local development data, so the damaged folder is moved aside and a fresh one started.
+  // The move has to wait for the next start: the failed open keeps the files locked in
+  // this process (Windows refuses to rename them).
+  const marker = `${dir}.damaged`;
+  if (damagedInThisProcess) throw new Error(DAMAGED);
+  if (existsSync(marker)) {
+    const aside = `${dir}-damaged-${new Date().toISOString().replace(/[:.]/g, "-")}`;
+    if (existsSync(dir)) renameSync(dir, aside);
+    rmSync(marker, { force: true });
+    console.warn(`Moved the damaged local database to ${aside}. A fresh one was created: open /setup to set up the dashboard again.`);
+  }
   mkdirSync(dir, { recursive: true });
-  const pg = await PGlite.create(dir);
+  let pg: PGlite;
+  try {
+    pg = await PGlite.create(dir);
+  } catch (err) {
+    writeFileSync(marker, `${new Date().toISOString()} ${(err as Error).message}\n`);
+    damagedInThisProcess = true;
+    throw new Error(DAMAGED);
+  }
   const db = wrapPglite(pg, pg);
   await migrate(db);
   return db;

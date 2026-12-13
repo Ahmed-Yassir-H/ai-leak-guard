@@ -1,7 +1,7 @@
 "use client";
 import { useActionState, useState } from "react";
 import { buttonClass, inputClass } from "@/components/ui";
-import { inviteAction, removeAdminAction } from "./actions";
+import { inviteAction, removeAdminAction, requireMfaAction } from "./actions";
 
 export function InviteForm() {
   const [state, action, pending] = useActionState(inviteAction, undefined);
@@ -69,6 +69,28 @@ export function RemoveAdmin({ adminId, email }: { adminId: string; email: string
         Cancel
       </button>
       {state?.error ? <span className="text-sm text-red-700 dark:text-red-400">{state.error}</span> : null}
+    </form>
+  );
+}
+
+export function RequireMfaSwitch({ on }: { on: boolean }) {
+  const [state, action, pending] = useActionState(requireMfaAction, undefined);
+  return (
+    <form action={action} className="space-y-3">
+      <input type="hidden" name="on" value={on ? "false" : "true"} />
+      <p className="text-sm">
+        {on
+          ? "Every admin must use two step sign in. Admins who haven't set it up can only open their account page until they do."
+          : "Each admin decides for themselves. Turn this on to make every admin set up two step sign in before they can use the dashboard."}
+      </p>
+      {state?.error ? (
+        <p role="alert" className="rounded-lg bg-red-50 px-3 py-2 text-sm text-red-700 dark:bg-red-950 dark:text-red-300">
+          {state.error}
+        </p>
+      ) : null}
+      <button type="submit" disabled={pending} className={on ? buttonClass.secondary : buttonClass.primary}>
+        {pending ? "Saving…" : on ? "Stop requiring it" : "Require two step sign in for every admin"}
+      </button>
     </form>
   );
 }

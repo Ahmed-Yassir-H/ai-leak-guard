@@ -91,7 +91,8 @@ export async function removeAdmin(db: Db, input: { adminId: string; by: string }
   return db.transaction(async (tx) => {
     const [{ n }] = (await tx.query<{ n: number }>("SELECT count(*)::int AS n FROM admins")) as [{ n: number }];
     if (n <= 1) throw new AdminError("A company needs at least one admin.");
-    const removed = await tx.query("DELETE FROM admins WHERE id = $1 RETURNING id", [input.adminId]);
-    if (!removed.length) throw new AdminError("That admin no longer exists.");
+    const [removed] = await tx.query<{ email: string }>("DELETE FROM admins WHERE id = $1 RETURNING email", [input.adminId]);
+    if (!removed) throw new AdminError("That admin no longer exists.");
+    return { email: removed.email };
   });
 }

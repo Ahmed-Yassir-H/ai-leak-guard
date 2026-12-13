@@ -51,7 +51,7 @@ flowchart LR
 | Personal data | Emails, phone numbers, passport numbers, national IDs (US SSN, UK NI, UAE Emirates ID, Saudi ID and Iqama, Malaysian MyKad) | Checksums (Luhn); bare numbers count only next to a context word like "iqama" or "phone", so timestamps and order numbers don't trigger |
 | Financial data | Payment cards, IBANs | Luhn plus real card network prefixes; IBAN country length and check digits; published test cards ignored |
 | Source code | Pastes that look like code | Line scoring that treats JSON, logs and stack traces as neutral; optional company code markers such as `@acme/` |
-| Company terms | Customer names, project code names | Whole word matching in any script; set by the admin |
+| Company terms | Customer names, project code names | Whole word matching in any script; set by the admin. Browsers receive them only as salted hashes, so the list itself never sits on employees' laptops |
 | Secret files | `.env`, `id_rsa`, `*.pem`, `*.pfx` uploads | By file name |
 | Documents | Everything above, inside PDF, Word, Excel and PowerPoint uploads (and text files) | The text is read in the browser before the upload leaves. A PDF or Office file can't be edited, so when something needs a placeholder a text copy is uploaded instead of the original. Files that can't be read (password protected, damaged, over 20 MB) are never let through silently |
 
@@ -73,14 +73,17 @@ False alarms are the reason staff switch tools like this off, so the design lean
 * Policy editor with a live "try it" box that runs the same detector on the unsaved policy. Every save is a new version, and each report records which version was in force.
 * Connect page with the enrollment key and the enterprise rollout settings.
 * Several admins per company: invite links (they work once and expire in 7 days; the dashboard sends no email) and removing admins, who are signed out at once.
-* Two step sign in with any authenticator app, 10 one time recovery codes, and "don't ask again on this browser for 30 days".
+* Two step sign in with any authenticator app, 10 one time recovery codes, and "don't ask again on this browser for 30 days". A company setting can require it for every admin.
+* Each admin can change their own password, which signs them out everywhere else.
+* An activity log of what admins did: sign ins, policy saves, a replaced enrollment key, invites, removed admins and changes to sign in settings, with who and when.
 
 ## Security and privacy design
 
 * **Reports can't carry text.** The events API uses a strict schema: every field is an enum, number, uuid or hostname, and unknown fields are rejected. The database has no column that could hold prompt content.
 * **Enrollment key, not cookies, for the extension API.** That is why it can allow any origin safely. The key can only read the policy and send reports; admins can replace it at any time.
 * **Admin accounts:** scrypt password hashes, sessions stored as SHA256 hashes of random tokens, per IP rate limits and per account login backoff kept in the database (so every server instance shares the count, and keys are HMAC hashes rather than raw IPs or emails), a setup token required to create the first admin in production.
-* **Two step sign in:** authenticator secrets encrypted with `AES-256-GCM` (`MFA_ENCRYPTION_KEY`), each code accepted once, recovery codes stored as hashes and accepted once, 5 code attempts per 5 minutes. After the password, a session only waits for the code and opens nothing; the code step issues a new token. Trusted browsers get a signed cookie tied to the admin's current two step setup, so turning it off and on again forgets every trusted browser. Any change to two step sign in signs the admin out everywhere else. The QR code is drawn on the server, never by a third party.
+* **Two step sign in:** authenticator secrets encrypted with `AES-256-GCM` (`MFA_ENCRYPTION_KEY`), each code accepted once, recovery codes stored as hashes and accepted once, 5 code attempts per 5 minutes. After the password, a session only waits for the code and opens nothing; the code step issues a new token. Trusted browsers get a signed cookie tied to the admin's current two step setup, so turning it off and on again forgets every trusted browser. Any change to two step sign in signs the admin out everywhere else. The QR code is drawn on the server, never by a third party. When a company requires two step sign in, an admin without it can open only their account page, and every other page, action and API refuses them until it is set up.
+* **Company terms as salted hashes:** the dashboard keeps the readable list for admins and sends browsers only `HMAC-SHA256(salt, term)` cut to 64 bits, with a random salt per company. The extension hashes each word and run of up to 8 words the same way (a small synchronous SHA-256 in the detector, checked against Node's crypto) and compares. Someone who opens the extension's storage can't read the list or compare it with another company's; someone who guesses a specific name can still test that guess, so this protects the list rather than every single name.
 * **Pages:** a fresh Content Security Policy nonce per request, `frame-ancestors 'none'`, and no third party scripts.
 * **Model inside the browser:** a 29 MB open source model ([bert small PII detection](https://huggingface.co/onnx-community/bert-small-pii-detection-ONNX), Apache 2.0) ships inside the extension with its WebAssembly runtime. It runs in a Web Worker in a hidden extension page. Nothing is downloaded at runtime and no text leaves the browser; the build pins the model version and checks its SHA256.
 * **Documents read inside the browser:** Word, Excel and PowerPoint files are unpacked with the browser's own decompression, no library involved. PDFs are read with Mozilla's [PDF.js](https://mozilla.github.io/pdf.js/) (Apache 2.0) in the hidden extension page, so the AI sites never load it. A file's kind is decided from its first bytes, not its name, so a renamed document is still read.
@@ -93,7 +96,7 @@ Needs Node 22.
 
 ```bash
 npm install
-npm test                      # 201 tests: detector, model output mapping, document readers, extension background, dashboard on PGlite and through the real pg driver
+npm test                      # 216 tests: detector, model output mapping, document readers, extension background, dashboard on PGlite and through the real pg driver
 npm run build:extension -- --dev
 ```
 
@@ -110,7 +113,7 @@ npm run dev -w @aileakguard/dashboard     # http://localhost:3000, first visit o
 node dashboard/scripts/demo-events.mjs --url http://localhost:3000 --key <enrollment key>
 ```
 
-The dashboard keeps its data in a real PostgreSQL that runs inside the Node process ([PGlite](https://pglite.dev)), so there is nothing else to install. The demo script sends 30 days of made up reports through the real API and refuses any address other than localhost.
+The dashboard keeps its data in a real PostgreSQL that runs inside the Node process ([PGlite](https://pglite.dev)), so there is nothing else to install. The demo script sends 30 days of made up reports through the real API and refuses any address other than localhost. If the dev server is stopped while that database is open, PGlite can't open it again; the dashboard then asks for a restart, moves the damaged folder aside on the next start and begins a fresh one.
 
 ## Deploy the dashboard
 
@@ -149,9 +152,9 @@ dashboard/           Next.js 16 dashboard: API for the extension, admin pages. P
 * [x] Street addresses: rules for English, Malay, European and Arabic formats, plus the browser model
 * [x] Read PDF, Word, Excel and PowerPoint uploads before they leave
 * [x] Hosted database (Neon), Vercel deploy guide, rate limits shared across server instances, CI on every push
-* [ ] Chrome Web Store and Microsoft Edge store listing (package, listing text, screenshots and privacy policy ready; submission pending)
-* [ ] Customer names shipped to browsers as salted hashes instead of plain text
-* [x] Admin two step sign in and several admins per company
+* [x] Company terms sent to browsers as salted hashes instead of plain text
+* [x] Admin two step sign in (optionally required for everyone), several admins per company, password change and an admin activity log
+* [ ] Microsoft Edge store listing (package, listing text, screenshots and privacy policy ready; the Chrome Web Store is skipped for now because its developer account costs money)
 
 ## Limitations
 

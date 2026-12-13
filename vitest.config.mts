@@ -17,5 +17,6 @@ export default defineConfig({
     environment: "node",
     // Password hashing (scrypt) is slow on purpose; sign in tests hash several times.
     testTimeout: 20_000,
+    hookTimeout: 20_000,
   },
 });

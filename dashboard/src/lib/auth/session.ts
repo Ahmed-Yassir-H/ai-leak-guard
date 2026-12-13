@@ -42,18 +42,36 @@ export async function createSession(db: Db, adminId: string, { awaitingMfa = fal
   return { token, expiresAt };
 }
 
-export type SessionAdmin = { id: string; email: string; tokenHash: string; awaitingMfa: boolean; mfaEnabled: boolean };
+export type SessionAdmin = {
+  id: string;
+  email: string;
+  tokenHash: string;
+  awaitingMfa: boolean;
+  mfaEnabled: boolean;
+  /** The company requires two step sign in and this admin hasn't set it up: only the account page is open. */
+  mustSetUpMfa: boolean;
+};
 
 /** Any live session, including one still waiting for its code. Admin pages use guard.ts, which refuses those. */
 export async function findSession(db: Db, token: string | undefined): Promise<SessionAdmin | null> {
   if (!token || token.length > 200) return null;
-  const [row] = await db.query<{ admin_id: string; email: string; token_hash: string; awaiting_mfa: boolean; mfa_enabled: boolean }>(
-    `SELECT s.admin_id, a.email, s.token_hash, s.awaiting_mfa, a.mfa_enabled
+  const [row] = await db.query<{ admin_id: string; email: string; token_hash: string; awaiting_mfa: boolean; mfa_enabled: boolean; require_mfa: boolean | null }>(
+    `SELECT s.admin_id, a.email, s.token_hash, s.awaiting_mfa, a.mfa_enabled,
+            (SELECT require_mfa FROM organization WHERE id = 1) AS require_mfa
        FROM sessions s JOIN admins a ON a.id = s.admin_id
       WHERE s.token_hash = $1 AND s.expires_at > now()`,
     [hashToken(token)],
   );
-  return row ? { id: row.admin_id, email: row.email, tokenHash: row.token_hash, awaitingMfa: row.awaiting_mfa, mfaEnabled: row.mfa_enabled } : null;
+  return row
+    ? {
+        id: row.admin_id,
+        email: row.email,
+        tokenHash: row.token_hash,
+        awaitingMfa: row.awaiting_mfa,
+        mfaEnabled: row.mfa_enabled,
+        mustSetUpMfa: Boolean(row.require_mfa) && !row.mfa_enabled,
+      }
+    : null;
 }
 
 export const deleteSession = (db: Db, token: string) => db.query("DELETE FROM sessions WHERE token_hash = $1", [hashToken(token)]);

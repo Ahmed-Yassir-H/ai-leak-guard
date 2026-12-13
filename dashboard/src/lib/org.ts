@@ -8,15 +8,23 @@ import { defaultPolicy } from "@aileakguard/detector";
 import type { Db } from "@/lib/db";
 import { MIN_PASSWORD_LENGTH, hashPassword } from "@/lib/auth/password";
 
-export type Org = { name: string; enrollmentKey: string; keyRotatedAt: Date };
+export type Org = { name: string; enrollmentKey: string; keyRotatedAt: Date; requireMfa: boolean; termSalt: string };
 
 export const newEnrollmentKey = () => `alg_${randomBytes(24).toString("base64url")}`;
 
 export async function getOrg(db: Db): Promise<Org | null> {
-  const [row] = await db.query<{ name: string; enrollment_key: string; key_rotated_at: Date }>(
-    "SELECT name, enrollment_key, key_rotated_at FROM organization WHERE id = 1",
+  const [row] = await db.query<{ name: string; enrollment_key: string; key_rotated_at: Date; require_mfa: boolean; term_salt: string }>(
+    "SELECT name, enrollment_key, key_rotated_at, require_mfa, term_salt FROM organization WHERE id = 1",
   );
-  return row ? { name: row.name, enrollmentKey: row.enrollment_key, keyRotatedAt: new Date(row.key_rotated_at) } : null;
+  return row
+    ? {
+        name: row.name,
+        enrollmentKey: row.enrollment_key,
+        keyRotatedAt: new Date(row.key_rotated_at),
+        requireMfa: row.require_mfa,
+        termSalt: row.term_salt,
+      }
+    : null;
 }
 
 export async function isSetUp(db: Db) {
@@ -39,6 +47,9 @@ export async function rotateEnrollmentKey(db: Db) {
   await db.query("UPDATE organization SET enrollment_key = $1, key_rotated_at = now() WHERE id = 1", [key]);
   return key;
 }
+
+/** Requires (or stops requiring) two step sign in for every admin. */
+export const setRequireMfa = (db: Db, on: boolean) => db.query("UPDATE organization SET require_mfa = $1 WHERE id = 1", [on]);
 
 export class SetupError extends Error {}
 

@@ -9,6 +9,7 @@ import { ADMIN_COOKIE, createSession, deleteSession, sessionCookieOptions } from
 import { DEVICE_COOKIE, deviceCookieOptions, signDeviceToken } from "@/lib/auth/trusted-device";
 import { getDb } from "@/lib/db";
 import { isProduction, setupToken } from "@/lib/env";
+import { logActivity } from "@/lib/activity";
 import { AdminError, acceptInvite } from "@/lib/admins";
 import { SetupError, setUpOrganization } from "@/lib/org";
 import { clientIp, rateLimit } from "@/lib/security/rate-limit";
@@ -31,6 +32,7 @@ export async function setupAction(_prev: FormState, form: FormData): Promise<For
   }
   try {
     const adminId = await setUpOrganization(db, { orgName: field(form, "orgName"), email: field(form, "email"), password: field(form, "password") });
+    await logActivity(db, { adminId, action: "org_created" });
     const { token, expiresAt } = await createSession(db, adminId);
     (await cookies()).set(ADMIN_COOKIE, token, sessionCookieOptions(expiresAt));
   } catch (err) {
@@ -45,7 +47,8 @@ export async function signInAction(_prev: FormState, form: FormData): Promise<Fo
   const jar = await cookies();
   let needsCode = false;
   try {
-    const session = await signIn(await getDb(), {
+    const db = await getDb();
+    const session = await signIn(db, {
       email,
       password: field(form, "password"),
       ip: clientIp(await headers()),
@@ -54,6 +57,7 @@ export async function signInAction(_prev: FormState, form: FormData): Promise<Fo
     // A session waiting for its code goes in the same cookie: it opens no admin page (guard.ts).
     jar.set(ADMIN_COOKIE, session.token, sessionCookieOptions(session.expiresAt));
     needsCode = session.needsCode;
+    if (!needsCode) await logActivity(db, { adminId: session.adminId, action: "signed_in" });
   } catch (err) {
     if (err instanceof AuthError) return { error: err.message, email };
     throw err;
@@ -64,7 +68,9 @@ export async function signInAction(_prev: FormState, form: FormData): Promise<Fo
 export async function verifyCodeAction(_prev: FormState, form: FormData): Promise<FormState> {
   const jar = await cookies();
   try {
-    const session = await codeStep(await getDb(), { pendingToken: jar.get(ADMIN_COOKIE)?.value, code: field(form, "code") });
+    const db = await getDb();
+    const session = await codeStep(db, { pendingToken: jar.get(ADMIN_COOKIE)?.value, code: field(form, "code") });
+    await logActivity(db, { adminId: session.adminId, action: "signed_in", detail: "With a two step code" });
     jar.set(ADMIN_COOKIE, session.token, sessionCookieOptions(session.expiresAt));
     if (form.get("trust") === "on") jar.set(DEVICE_COOKIE, signDeviceToken(session.adminId, session.mfaEnabledAt), deviceCookieOptions());
   } catch (err) {
@@ -81,6 +87,7 @@ export async function acceptInviteAction(token: string, _prev: FormState, form: 
   if (!limit.ok) return { error: "Too many attempts. Try again later." };
   try {
     const { adminId } = await acceptInvite(db, { token, password: field(form, "password") });
+    await logActivity(db, { adminId, action: "invite_accepted" });
     const { token: sessionToken, expiresAt } = await createSession(db, adminId);
     (await cookies()).set(ADMIN_COOKIE, sessionToken, sessionCookieOptions(expiresAt));
   } catch (err) {

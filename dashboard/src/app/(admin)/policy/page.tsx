@@ -4,10 +4,12 @@ import { getDb } from "@/lib/db";
 import { overview } from "@/lib/events";
 import { latestPolicy, policyHistory } from "@/lib/policy-store";
 import { PolicyEditor } from "./editor";
+import { requireAdminPage } from "@/lib/auth/guard";
 
 export const metadata: Metadata = { title: "Policy" };
 
 export default async function PolicyPage() {
+  await requireAdminPage();
   const db = await getDb();
   const [policy, history, stats] = await Promise.all([latestPolicy(db), policyHistory(db, 5), overview(db, 30)]);
   const falseAlarms = Object.fromEntries(stats.falseAlarms.map((f) => [f.detector, f.n]));

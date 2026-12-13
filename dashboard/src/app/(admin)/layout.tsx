@@ -7,7 +7,7 @@ import { getDb } from "@/lib/db";
 import { getOrg } from "@/lib/org";
 
 export default async function AdminLayout({ children }: { children: React.ReactNode }) {
-  const admin = await requireAdminPage();
+  const admin = await requireAdminPage({ setupPage: true }); // each page applies the two step requirement itself
   const org = await getOrg(await getDb());
   return (
     <div className="min-h-screen md:grid md:grid-cols-[240px_1fr]">

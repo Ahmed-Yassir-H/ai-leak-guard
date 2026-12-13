@@ -1,7 +1,7 @@
 {
   "manifest_version": 3,
   "name": "AI Leak Guard",
-  "version": "0.2.0",
+  "version": "0.3.0",
   "description": "Stops passwords, keys, customer data and company code from leaking into AI chatbots. Checks run in your browser.",
   "homepage_url": "https://github.com/Ahmed-Yassir-H/ai-leak-guard",
   "minimum_chrome_version": "116",

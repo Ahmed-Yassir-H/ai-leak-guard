@@ -64,6 +64,11 @@ export interface Policy {
   restorePlaceholders: boolean;
   /** Customer names, project code names and other company words to treat as sensitive. */
   customTerms: CustomTerm[];
+  /**
+   * The same kind of terms as salted hashes: what the dashboard sends to browsers, so the
+   * readable list never reaches employees' laptops (see detectors/hashed-terms.ts).
+   */
+  customTermHashes?: HashedTerms;
   /** Email addresses at these domains are not flagged (e.g. example.com, or the company's public domain). */
   allowedEmailDomains: string[];
   /** Exact values never flagged (e.g. the public support phone number). Case is ignored. */
@@ -80,8 +85,15 @@ export interface Policy {
   sites: string[];
 }
 
+/** Company terms as HMAC-SHA256(salt, words) hashes, cut to 16 hex characters. */
+export interface HashedTerms {
+  salt: string;
+  entries: Array<{ h: string; label: string; n: number }>;
+}
+
 export interface ScanOptions {
   customTerms?: CustomTerm[];
+  hashedTerms?: HashedTerms;
   allowedEmailDomains?: string[];
   allowlist?: string[];
   codeMarkers?: string[];

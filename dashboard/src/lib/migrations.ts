@@ -105,4 +105,28 @@ CREATE TABLE invites (
 );
 `,
   },
+  {
+    // A company setting to require two step sign in, a random salt for sending company
+    // terms to browsers as hashes, and a log of what admins did. The log keeps the
+    // admin's email as it was (admins can be removed) and a short detail, never a secret.
+    version: 4,
+    sql: `
+ALTER TABLE organization
+  ADD COLUMN require_mfa boolean NOT NULL DEFAULT false,
+  ADD COLUMN term_salt text NOT NULL DEFAULT replace(gen_random_uuid()::text, '-', '') CHECK (term_salt ~ '^[0-9a-f]{32}$');
+
+CREATE TABLE admin_activity (
+  id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+  at timestamptz NOT NULL DEFAULT now(),
+  admin_email text CHECK (char_length(admin_email) <= 254),
+  action text NOT NULL CHECK (action IN (
+    'org_created', 'signed_in', 'policy_saved', 'key_replaced',
+    'admin_invited', 'invite_cancelled', 'invite_accepted', 'admin_removed',
+    'mfa_enabled', 'mfa_disabled', 'password_changed', 'require_mfa_on', 'require_mfa_off'
+  )),
+  detail text CHECK (char_length(detail) <= 300)
+);
+CREATE INDEX admin_activity_at_idx ON admin_activity (at DESC);
+`,
+  },
 ];

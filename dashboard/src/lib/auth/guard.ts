@@ -36,10 +36,22 @@ export const getPendingSignIn = cache(async () => {
   return session?.awaitingMfa ? session : null;
 });
 
-export async function requireAdminPage() {
+/**
+ * For admin pages. Every page calls it (not only the layout, which Next.js doesn't
+ * re-run when moving between pages). When the company requires two step sign in
+ * and this admin hasn't set it up, only the account page opens.
+ */
+export async function requireAdminPage({ setupPage = false }: { setupPage?: boolean } = {}) {
   const admin = await getCurrentAdmin();
   if (!admin) redirect("/login");
+  if (admin.mustSetUpMfa && !setupPage) redirect("/account");
   return admin;
+}
+
+/** For admin server actions (except the account page's own): signed in, and two step set up if required. */
+export async function requireAdminAction() {
+  const admin = await getCurrentAdmin();
+  return admin && !admin.mustSetUpMfa ? admin : null;
 }
 
 /** For admin route handlers: same site, signed in. (Server actions get Next's own origin check.) */
@@ -47,5 +59,6 @@ export async function requireAdminApi(request: Request) {
   if (!isSameOrigin(request)) throw new AccessDenied("Requests from other websites are not allowed.", 403);
   const admin = await getCurrentAdmin();
   if (!admin) throw new AccessDenied("Please sign in.", 401);
+  if (admin.mustSetUpMfa) throw new AccessDenied("Set up two step sign in first: your company requires it.", 403);
   return admin;
 }

@@ -4,10 +4,12 @@ import { Card, CardTitle, PageHeader } from "@/components/ui";
 import { getDb } from "@/lib/db";
 import { getOrg } from "@/lib/org";
 import { CopyField, RotateKey } from "./key-box";
+import { requireAdminPage } from "@/lib/auth/guard";
 
 export const metadata: Metadata = { title: "Connect browsers" };
 
 export default async function ConnectPage() {
+  await requireAdminPage();
   const org = (await getOrg(await getDb()))!;
   const h = await headers();
   const host = h.get("x-forwarded-host") ?? h.get("host") ?? "localhost:3000";

@@ -133,3 +133,65 @@ describe("CSV export", () => {
     expect(csv.slice(1)).toBe(`"a","'=HYPERLINK(1)","say ""hi"""`);
   });
 });
+
+describe("company terms sent to browsers", () => {
+  it("go as salted hashes only, and the extension still finds them", async () => {
+    await setUp();
+    const { evaluate } = await import("@aileakguard/detector");
+    const { policyForBrowsers } = await import("@/lib/policy-store");
+    const saved = await savePolicy(db, { customTerms: [{ term: "Northwind Traders", label: "CUSTOMER" }] }, (await db.query<{ id: string }>("SELECT id FROM admins"))[0]!.id);
+    const org = (await getOrg(db))!;
+    expect(org.termSalt).toMatch(/^[0-9a-f]{32}$/);
+
+    const sent = policyForBrowsers(saved, org.termSalt);
+    expect(JSON.stringify(sent).toLowerCase()).not.toContain("northwind");
+    expect(sent.customTerms).toEqual([]);
+    expect(evaluate("Reply to Northwind Traders today", sent).findings.map((f) => f.label)).toEqual(["CUSTOMER"]);
+  });
+
+  it("use a different salt for every company", async () => {
+    await setUp();
+    const other = await openMemoryDb();
+    await setUpOrganization(other, { orgName: "Other", email: "a@other.test", password: PASSWORD });
+    expect((await getOrg(db))!.termSalt).not.toBe((await getOrg(other))!.termSalt);
+  });
+});
+
+describe("account security", () => {
+  it("changes the password only with the current one, and signs out other browsers", async () => {
+    const adminId = await setUp();
+    const { changePassword } = await import("@/lib/auth/login");
+    const { hashToken } = await import("@/lib/auth/session");
+    const mine = await signIn(db, { email: "admin@acme.com", password: PASSWORD, ip: "198.51.100.9" });
+    const other = await signIn(db, { email: "admin@acme.com", password: PASSWORD, ip: "198.51.100.10" });
+    await expect(changePassword(db, { adminId, current: "wrong password here", next: "a brand new long password", keepTokenHash: hashToken(mine.token) })).rejects.toThrow(AuthError);
+    await changePassword(db, { adminId, current: PASSWORD, next: "a brand new long password", keepTokenHash: hashToken(mine.token) });
+    expect(await findSession(db, other.token)).toBeNull();
+    expect(await findSession(db, mine.token)).not.toBeNull();
+    await expect(signIn(db, { email: "admin@acme.com", password: PASSWORD, ip: "198.51.100.9" })).rejects.toThrow(AuthError);
+    await signIn(db, { email: "admin@acme.com", password: "a brand new long password", ip: "198.51.100.9" });
+  });
+
+  it("can require two step sign in: admins without it may only set it up, and can't turn it off", async () => {
+    await setUp();
+    const { setRequireMfa } = await import("@/lib/org");
+    const session = await signIn(db, { email: "admin@acme.com", password: PASSWORD, ip: "198.51.100.9" });
+    expect((await findSession(db, session.token))?.mustSetUpMfa).toBe(false);
+    await setRequireMfa(db, true);
+    expect((await findSession(db, session.token))?.mustSetUpMfa).toBe(true);
+    await setRequireMfa(db, false);
+    expect((await findSession(db, session.token))?.mustSetUpMfa).toBe(false);
+  });
+
+  it("keeps a log of admin actions with the admin's email", async () => {
+    const adminId = await setUp();
+    const { listActivity, logActivity } = await import("@/lib/activity");
+    await logActivity(db, { adminId, action: "policy_saved", detail: "Version 2" });
+    await logActivity(db, { email: "gone@acme.com", action: "admin_removed", detail: "x@acme.com" });
+    const rows = await listActivity(db);
+    expect(rows.map((r) => [r.admin_email, r.action, r.detail])).toEqual([
+      ["gone@acme.com", "admin_removed", "x@acme.com"],
+      ["admin@acme.com", "policy_saved", "Version 2"],
+    ]);
+  });
+});

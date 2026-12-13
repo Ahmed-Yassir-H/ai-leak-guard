@@ -3,8 +3,9 @@ import { Card, CardTitle, PageHeader } from "@/components/ui";
 import { listAdmins, listInvites } from "@/lib/admins";
 import { requireAdminPage } from "@/lib/auth/guard";
 import { getDb } from "@/lib/db";
+import { getOrg } from "@/lib/org";
 import { cancelInviteAction } from "./actions";
-import { InviteForm, RemoveAdmin } from "./forms";
+import { InviteForm, RemoveAdmin, RequireMfaSwitch } from "./forms";
 
 export const metadata: Metadata = { title: "Admins" };
 
@@ -13,7 +14,7 @@ const day = (d: Date) => d.toLocaleDateString("en-GB", { day: "numeric", month: 
 export default async function AdminsPage() {
   const me = await requireAdminPage();
   const db = await getDb();
-  const [admins, invites] = await Promise.all([listAdmins(db), listInvites(db)]);
+  const [admins, invites, org] = await Promise.all([listAdmins(db), listInvites(db), getOrg(db)]);
   return (
     <>
       <PageHeader title="Admins" description="People who can open this dashboard, change the policy and see reports. Every admin has the same rights." />
@@ -39,6 +40,11 @@ export default async function AdminsPage() {
               </li>
             ))}
           </ul>
+        </Card>
+
+        <Card>
+          <CardTitle hint="A password alone can be guessed or stolen; a code from a phone can't be reused.">Two step sign in for everyone</CardTitle>
+          <RequireMfaSwitch on={Boolean(org?.requireMfa)} />
         </Card>
 
         <Card>

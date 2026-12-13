@@ -103,6 +103,20 @@ export function normalizePolicy(input: unknown): Policy {
       .filter((t) => t.term.length >= 2)
       .slice(0, 5000);
   }
+  const hashed = p.customTermHashes as { salt?: unknown; entries?: unknown } | undefined;
+  if (hashed && typeof hashed.salt === "string" && /^[0-9a-f]{32}$/.test(hashed.salt) && Array.isArray(hashed.entries)) {
+    base.customTermHashes = {
+      salt: hashed.salt,
+      entries: hashed.entries
+        .filter(
+          (e): e is { h: string; label?: string; n: number } =>
+            !!e && typeof e === "object" && /^[0-9a-f]{16}$/.test(String((e as { h?: unknown }).h)) && Number.isInteger((e as { n?: unknown }).n),
+        )
+        .filter((e) => e.n >= 1 && e.n <= 8)
+        .map((e) => ({ h: e.h, label: sanitizeLabel(typeof e.label === "string" ? e.label : "CUSTOMER"), n: e.n }))
+        .slice(0, 5000),
+    };
+  }
   if (Array.isArray(p.allowedEmailDomains)) base.allowedEmailDomains = stringList(p.allowedEmailDomains, 200, 253).map((d) => d.toLowerCase());
   if (Array.isArray(p.allowlist)) base.allowlist = stringList(p.allowlist, 1000);
   if (Array.isArray(p.codeMarkers)) base.codeMarkers = stringList(p.codeMarkers, 200, 100);
@@ -152,6 +166,7 @@ export function evaluate(text: string, policy: Policy, extras: EvaluateExtras = 
   const disabled = new Set(DETECTOR_IDS.filter((id) => policy.actions[id] === "off"));
   const findings = scan(text, {
     customTerms: policy.customTerms,
+    hashedTerms: policy.customTermHashes,
     allowedEmailDomains: policy.allowedEmailDomains,
     allowlist: policy.allowlist,
     codeMarkers: policy.codeMarkers,

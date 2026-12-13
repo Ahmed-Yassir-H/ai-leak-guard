@@ -1,7 +1,7 @@
 // Policies are never edited in place: each save is a new version, so the
 // dashboard keeps a history and each report says which version was in force.
 import "server-only";
-import { normalizePolicy, type Policy } from "@aileakguard/detector";
+import { hashCustomTerms, normalizePolicy, type Policy } from "@aileakguard/detector";
 import type { Db } from "@/lib/db";
 
 export async function latestPolicy(db: Db): Promise<Policy> {
@@ -18,6 +18,15 @@ export async function savePolicy(db: Db, input: unknown, adminId: string): Promi
     await tx.query("INSERT INTO policies (version, policy, created_by) VALUES ($1, $2, $3)", [policy.version, JSON.stringify(policy), adminId]);
     return policy;
   });
+}
+
+/**
+ * The policy as browsers receive it: company terms only as salted hashes, so the readable
+ * list (often customer names) is never stored on employees' laptops. Admins still see and
+ * edit the readable list here.
+ */
+export function policyForBrowsers(policy: Policy, termSalt: string): Policy {
+  return { ...policy, customTerms: [], customTermHashes: hashCustomTerms(policy.customTerms, termSalt) };
 }
 
 export async function policyHistory(db: Db, limit = 10) {

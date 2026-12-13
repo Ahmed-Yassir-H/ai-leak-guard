@@ -1,6 +1,7 @@
 import { detectSourceCode } from "./detectors/code";
 import { detectAddresses } from "./detectors/addresses";
 import { detectCustomTerms } from "./detectors/custom";
+import { detectHashedTerms } from "./detectors/hashed-terms";
 import { detectCards, detectIbans } from "./detectors/financial";
 import { detectNames } from "./detectors/names";
 import { detectEmails, detectNationalIds, detectPassports, detectPhones } from "./detectors/personal";
@@ -42,6 +43,7 @@ export function scan(text: string, opts: ScanRunOptions = {}): Finding[] {
     ...(on("credit_card") ? detectCards(input) : []),
     ...(on("iban") ? detectIbans(input) : []),
     ...(on("custom_term") ? detectCustomTerms(input, opts.customTerms) : []),
+    ...(on("custom_term") ? detectHashedTerms(input, opts.hashedTerms) : []),
     ...(on("person_name") ? detectNames(input) : []),
     ...(on("street_address") ? detectAddresses(input) : []),
     ...(opts.extra ?? []).filter((f) => f.end <= input.length),

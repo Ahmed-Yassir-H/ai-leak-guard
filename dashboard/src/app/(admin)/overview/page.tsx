@@ -6,6 +6,7 @@ import { detectorName, siteName } from "@/components/labels";
 import { Card, CardTitle, PageHeader, PeriodSwitch, buttonClass, parseDays } from "@/components/ui";
 import { getDb } from "@/lib/db";
 import { overview } from "@/lib/events";
+import { requireAdminPage } from "@/lib/auth/guard";
 
 export const metadata: Metadata = { title: "Overview" };
 
@@ -20,6 +21,7 @@ function Stat({ label, value, note }: { label: string; value: number | string; n
 }
 
 export default async function OverviewPage({ searchParams }: { searchParams: Promise<Record<string, string | string[] | undefined>> }) {
+  await requireAdminPage();
   const days = parseDays((await searchParams).days);
   const o = await overview(await getDb(), days);
   const t = o.totals;

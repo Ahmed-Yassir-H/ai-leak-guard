@@ -56,7 +56,10 @@ export default function PrivacyPage() {
 
       <Section title="What the extension keeps on your device">
         <ul className="list-disc space-y-1 pl-5">
-          <li>Its settings, the policy, and simple counters shown in its popup.</li>
+          <li>
+            Its settings, the policy, and simple counters shown in its popup. A company&apos;s own list of sensitive terms (such as customer names) is kept only as
+            salted hashes, so the list can&apos;t be read from the browser.
+          </li>
           <li>A random install ID, used only to tell browsers apart in a company&apos;s reports.</li>
           <li>
             A table that pairs each placeholder with the real value it replaced, so answers can show the real value back to you. It lives in the browser&apos;s
@@ -86,7 +89,8 @@ export default function PrivacyPage() {
       <Section title="The company dashboard">
         <p>
           The dashboard stores its admins&apos; email addresses and password hashes, their sign in sessions, and, for admins who turn on two step sign in, an
-          encrypted authenticator key and hashed recovery codes. It also stores the company&apos;s policy and the reports described above.
+          encrypted authenticator key and hashed recovery codes. It also stores the company&apos;s policy, the reports described above, and a log of what admins did
+          in the dashboard (for example who saved the policy or invited an admin, and when).
           To slow down password guessing it counts sign in attempts per IP address and per account; those counters keep only keyed hashes, never the raw address or
           email, and expire within a day. It sets one cookie, for admins who are signed in, and uses no analytics or tracking.
         </p>

@@ -24,7 +24,7 @@ import {
   otpauthUri,
   toBase32,
 } from "./mfa";
-import { hashPassword, needsRehash, timingDummyHash, verifyPassword } from "./password";
+import { MIN_PASSWORD_LENGTH, hashPassword, needsRehash, timingDummyHash, verifyPassword } from "./password";
 import { createSession, deleteOtherSessions, findSession } from "./session";
 import { verifyDeviceToken } from "./trusted-device";
 
@@ -75,7 +75,7 @@ export async function signIn(db: Db, input: { email: string; password: string; i
 
   const needsCode = admin.mfa_enabled && !verifyDeviceToken(input.deviceToken, admin.id, admin.mfa_enabled_at);
   const session = await createSession(db, admin.id, { awaitingMfa: needsCode });
-  return { ...session, needsCode };
+  return { ...session, needsCode, adminId: admin.id };
 }
 
 /** Step 2. Returns the full session, plus what a "trust this browser" cookie needs. */
@@ -152,6 +152,8 @@ export async function confirmMfaSetup(db: Db, input: { adminId: string; code: st
 export async function disableMfa(db: Db, input: { adminId: string; code: string; keepTokenHash: string }) {
   const [admin] = await db.query<AdminRow>("SELECT * FROM admins WHERE id = $1", [input.adminId]);
   if (!admin?.mfa_enabled) throw new AuthError("Two step sign in is already off.");
+  const [org] = await db.query<{ require_mfa: boolean }>("SELECT require_mfa FROM organization WHERE id = 1");
+  if (org?.require_mfa) throw new AuthError("Your company requires two step sign in, so it can't be turned off. Another admin can change that on the Admins page.");
   const limited = await rateLimit(`mfa:${admin.id}`, 5, 5 * 60_000, db);
   if (!limited.ok) throw new AuthError("Too many codes tried. Wait a few minutes.", limited.retryAfterSeconds);
   if (!(await consumeCode(db, admin, input.code))) throw new AuthError(WRONG_CODE);
@@ -159,6 +161,21 @@ export async function disableMfa(db: Db, input: { adminId: string; code: string;
     "UPDATE admins SET mfa_enabled = false, mfa_enabled_at = NULL, mfa_secret_enc = NULL, mfa_last_step = NULL, mfa_recovery_hashes = '{}' WHERE id = $1",
     [admin.id],
   );
+  await deleteOtherSessions(db, admin.id, input.keepTokenHash);
+}
+
+/** Changes the signed in admin's password. Needs the current one; signs out every other browser. */
+export async function changePassword(db: Db, input: { adminId: string; current: string; next: string; keepTokenHash: string }) {
+  const limited = await rateLimit(`password-change:${input.adminId}`, 5, 15 * 60_000, db);
+  if (!limited.ok) throw new AuthError("Too many attempts. Wait a few minutes and try again.", limited.retryAfterSeconds);
+  if (input.next.length < MIN_PASSWORD_LENGTH) throw new AuthError(`Use a new password of at least ${MIN_PASSWORD_LENGTH} characters.`);
+  if (input.next.length > 200) throw new AuthError("That password is too long.");
+  if (input.next === input.current) throw new AuthError("The new password is the same as the current one.");
+  const [admin] = await db.query<AdminRow>("SELECT * FROM admins WHERE id = $1", [input.adminId]);
+  if (!admin || input.current.length > 200 || !(await verifyPassword(input.current, admin.password_hash))) {
+    throw new AuthError("Your current password is not correct.");
+  }
+  await db.query("UPDATE admins SET password_hash = $2 WHERE id = $1", [admin.id, await hashPassword(input.next)]);
   await deleteOtherSessions(db, admin.id, input.keepTokenHash);
 }
 
